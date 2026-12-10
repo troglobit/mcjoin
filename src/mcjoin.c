@@ -26,6 +26,7 @@
 #include <libgen.h>
 #include <poll.h>
 #include <signal.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -75,20 +76,6 @@ static char hostinfo[160];
 static int tui;
 
 
-static char spin(struct gr *g)
-{
-	const char *spinner = "|/-\\";
-	size_t num = strlen(spinner);
-	char act;
-
-	/* spin on activity only */
-	act = spinner[g->spin % num];
-	if (g->status[STATUS_POS] == '.')
-		g->spin++;
-
-	return act;
-}
-
 void progress_show(int signo)
 {
 	struct gr *g;
@@ -128,33 +115,6 @@ static int sgwidth(void)
 	return wmax;
 }
 
-void plotter_show(int signo)
-{
-	struct gr *g;
-	int swidth;
-	int sgmax;
-	int spos;
-	size_t i = 0;
-
-	(void)signo;
-	sgmax  = sgwidth();
-	sgmax += 2;
-
-	scr_row(HEADING_ROW, "\e[7m", "%-*s  Plotter%*s %8s",
-		sgmax, "Source,Group",
-		pad(width - (sgmax + 18)), "",
-		"Packets");
-	swidth = width - (sgmax + 12);
-	if (swidth > STATUS_HISTORY)
-		swidth = STATUS_HISTORY;
-	spos = STATUS_HISTORY - swidth;
-
-	TAILQ_FOREACH(g, &groups, entry) {
-		scr_row(GROUP_ROW + i++, NULL, "%-*s%c [%s] %8zu", sgmax, g->name, spin(g),
-			&g->status[spos], g->count);
-	}
-}
-
 static char *bytef(uint64_t num)
 {
 	static char buf[32];
@@ -192,82 +152,129 @@ static char *ratef(size_t bps)
 	return buf;
 }
 
-/* like plotter_show(), but with throughput numbers */
-void plotbps_show(int signo)
+static const char *statef(const struct gr *g)
 {
-	struct gr *g;
-	int swidth;
-	int sgmax;
-	int spos;
-	size_t i = 0;
+	static const char *state[] = {
+		[GR_WAIT]  = "\e[33mwait\e[0m ",
+		[GR_OK]    = "\e[32mok\e[0m   ",
+		[GR_STALL] = "\e[1;31mstall\e[0m",
+		[GR_FAIL]  = "\e[1;31mfail\e[0m ",
+	};
 
-	(void)signo;
-	sgmax  = sgwidth();
-	sgmax += 2;
-
-	scr_row(HEADING_ROW, "\e[7m", "%-*s  Plotter%*s %6s %7s %8s",
-		sgmax, "Source,Group",
-		pad(width - (sgmax + 33)), "",
-		"Rate",
-		"Bytes",
-		"Packets");
-	swidth = width - (sgmax + 27);
-	if (swidth > STATUS_HISTORY)
-		swidth = STATUS_HISTORY;
-	spos = STATUS_HISTORY - swidth;
-
-	TAILQ_FOREACH(g, &groups, entry) {
-		scr_row(GROUP_ROW + i++, NULL, "%-*s%c [%s] %6s %7s %8zu", sgmax, g->name, spin(g),
-			&g->status[spos], ratef(g->rate), bytef(g->bytes), g->count);
-	}
+	return state[g->state];
 }
 
-void stats_show(int signo)
+static const char *lossf(const struct gr *g)
 {
-	struct gr *g;
-	int sgmax;
-	size_t i = 0;
-	int w;
+	static char buf[16];
+	size_t expected = g->count - g->dupes - g->invalid + g->lost;
 
-	(void)signo;
-	sgmax  = sgwidth();
-	sgmax += 2;
+	snprintf(buf, sizeof(buf), "%.1f%%", expected ? 100.0 * g->lost / expected : 0.0);
 
-	w = pad(width - (sgmax + 41));
-
-	scr_row(HEADING_ROW, "\e[7m", "%-*s%*s%4s %4s %4s %4s %4s %7s %8s",
-		sgmax, "Source,Group", w, "",
-		"Inv", "Del", "Gaps", "Ordr", "Dups", "Bytes", "Packets");
-
-	TAILQ_FOREACH(g, &groups, entry) {
-		scr_row(GROUP_ROW + i++, NULL, "%-*s%*s%4zu %4zu %4zu %4zu %4zu %7s %8zu", sgmax, g->name,
-			w, "", g->invalid, g->delayed, g->gaps, g->order, g->dupes,
-			bytef(g->bytes), g->count);
-	}
+	return buf;
 }
 
-/*
- * Depending on presentation mode, either old-style dot progress,
- * new-style plotter, or new stats-view.
- */
-void present(int signo)
+static const char *grratef(const struct gr *g)
 {
-	switch (pres) {
-	case 2:
-		plotter_show(signo);
-		break;
+	return ratef(g->rate);
+}
 
-	case 3:
-		plotbps_show(signo);
-		break;
+static const char *grbytef(const struct gr *g)
+{
+	return bytef(g->bytes);
+}
 
-	case 4:
-		stats_show(signo);
-		break;
+#define RX 1
+#define TX 2
+#define VIEW(pres) (1 << (pres))
 
-	default:
-		break;
+/* Columns right of the plotter, a counter in struct gr unless fmt is set */
+static const struct {
+	const char  *name;
+	int          width;
+	int          views;
+	int          modes;
+	size_t       counter;
+	const char *(*fmt)(const struct gr *g);
+} cols[] = {
+	{ "Invalid", 7, VIEW(4),           RX,      offsetof(struct gr, invalid), NULL    },
+	{ "Delayed", 7, VIEW(4),           RX,      offsetof(struct gr, delayed), NULL    },
+	{ "Reorder", 7, VIEW(4),           RX,      offsetof(struct gr, order),   NULL    },
+	{ "Dupes",   5, VIEW(4),           RX,      offsetof(struct gr, dupes),   NULL    },
+	{ "Lost",    6, VIEW(4),           RX,      offsetof(struct gr, lost),    NULL    },
+	{ "Errors",  7, VIEW(4),           TX,      offsetof(struct gr, gaps),    NULL    },
+	{ "Loss",    6, VIEW(2) | VIEW(4), RX,      0,                            lossf   },
+	{ "Rate",    6, VIEW(3),           RX | TX, 0,                            grratef },
+	{ "Bytes",   7, VIEW(3) | VIEW(4), RX | TX, 0,                            grbytef },
+	{ "Packets", 8, ~0,                RX | TX, offsetof(struct gr, count),   NULL    },
+};
+
+/* Heading when g is NULL */
+static char *columns(const struct gr *g)
+{
+	static char buf[128];
+	size_t i, len = 0;
+
+	buf[0] = 0;
+	for (i = 0; i < NELEMS(cols) && len < sizeof(buf); i++) {
+		char num[24];
+
+		if (!(cols[i].views & VIEW(pres)) || !(cols[i].modes & (join ? RX : TX)))
+			continue;
+
+		snprintf(num, sizeof(num), "%zu", g ? *(size_t *)((char *)g + cols[i].counter) : 0);
+		len += snprintf(&buf[len], sizeof(buf) - len, " %*s", cols[i].width,
+				!g ? cols[i].name : cols[i].fmt ? cols[i].fmt(g) : num);
 	}
+
+	return buf;
+}
+
+static int has_plotter(void)
+{
+	return pres != 4;
+}
+
+static const char *legend(void)
+{
+	if (!has_plotter())
+		return "";
+	if (!join)
+		return ". sent   E send failed";
+
+	return ". received   _ late   : duplicate   < out of order   I invalid   (blank) nothing";
+}
+
+static void groups_show(void)
+{
+	static char mid[STATUS_HISTORY + 4];
+	int sgmax = sgwidth() + 2;
+	int row = GROUP_ROW;
+	struct gr *g;
+	int plot, fill;
+
+	/* source,group state [plotter] columns */
+	fill = pad(width - sgmax - 5 - (int)strlen(columns(NULL)));
+	plot = fill - 3;
+	if (plot > STATUS_HISTORY - 1)
+		plot = STATUS_HISTORY - 1;
+	if (!has_plotter() || plot < 0)
+		plot = 0;
+
+	scr_row(HEADING_ROW, "\e[7m", "%-*s%-5s%-*s%s", sgmax, "Source,Group", "State",
+		fill, plot ? "  Plotter" : "", columns(NULL));
+
+	TAILQ_FOREACH(g, &groups, entry) {
+		if (row > height)
+			break;
+
+		if (plot)
+			snprintf(mid, sizeof(mid), " [%s]", &g->status[STATUS_HISTORY - 1 - plot]);
+		scr_row(row++, NULL, "%-*s%s%-*s%s", sgmax, g->name, statef(g),
+			fill, plot ? mid : "", columns(g));
+	}
+
+	scr_row(LEGEND_ROW, "\e[2m", "%s", legend());
 }
 
 static char *uptime(time_t up)
@@ -332,6 +339,12 @@ static int help_show(void)
 		"t - Toggle viewing modes",
 		NULL
 	};
+	const char *views[] = {
+		"State    wait: joined, no data yet.  ok: receiving.  stall: data stopped",
+		"Plotter  One cell per interval, newest to the right, see legend above",
+		"Loss     Packets missing from the sequence, in percent of those sent",
+		NULL
+	};
 	int i, row, w = 0;
 
 	for (i = 0; keys[i]; i++) {
@@ -347,6 +360,12 @@ static int help_show(void)
 	scr_row(row++, NULL, "%s", "");
 	for (i = 0; keys[i]; i++)
 		scr_row(row++, NULL, "%*s%s", pad((width - w) / 2), "", keys[i]);
+
+	if (join) {
+		scr_row(row++, NULL, "%s", "");
+		for (i = 0; views[i]; i++)
+			scr_row(row++, NULL, "%*s%s", pad((width - (int)strlen(views[0])) / 2), "", views[i]);
+	}
 
 	scr_row(row++, "\e[4m", "%s", "");
 	w = (int)(strlen(support[0]) + strlen(support[1]) + 3);
@@ -384,7 +403,7 @@ static void paint(void)
 	int row;
 
 	header_show();
-	present(0);
+	groups_show();
 
 	scr_row(LOGHEADING_ROW - 1, NULL, "%s", "");
 	row = help ? help_show() : log_show();
@@ -562,6 +581,9 @@ static void scroll_cb(int id, void *arg)
 		progress_show(0);
 	else
 		scr_dirty = 1;
+
+	if (join)
+		receiver_poll();
 
 	/* age all groups */
 	TAILQ_FOREACH(g, &groups, entry) {
@@ -941,7 +963,6 @@ int main(int argc, char *argv[])
 		snprintf(g->name, len, "%s,%s", g->source ?: "*", g->group);
 
 		memset(g->status, ' ', STATUS_HISTORY - 1);
-		g->spin  = g->group[strlen(g->group) - 1];
 	}
 
 	pev_init();

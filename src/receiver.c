@@ -23,9 +23,9 @@
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <time.h>
 
 #include "mcjoin.h"
-
 
 static int alloc_socket(inet_addr_t group)
 {
@@ -202,6 +202,56 @@ struct in6_addr *find_dstaddr6(struct msghdr *msgh)
 	return NULL;
 }
 
+static int64_t msec(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+
+	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static void stream_up(struct gr *g, inet_addr_t *src)
+{
+	char sender[INET_ADDRSTR_LEN];
+	int64_t now = msec();
+
+	inet_address(src, sender, sizeof(sender));
+	if (strcmp(sender, g->sender)) {
+		/* Two senders to one group take turns, don't flood the log */
+		if (!g->sender[0])
+			PRINT("(%s) receiving from %s", g->name, sender);
+		else if (now - g->changed > 1000) {
+			PRINT("(%s) sender changed from %s to %s", g->name, g->sender, sender);
+			g->changed = now;
+		}
+		strlcpy(g->sender, sender, sizeof(g->sender));
+	}
+
+	if (g->state == GR_STALL)
+		PRINT("(%s) resumed after %lld sec", g->name, (long long)(now - g->last) / 1000);
+
+	g->state = GR_OK;
+	g->last  = now;
+}
+
+/* A stream has stalled when three packets in a row are overdue */
+void receiver_poll(void)
+{
+	int64_t now = msec();
+	struct gr *g;
+
+	TAILQ_FOREACH(g, &groups, entry) {
+		int interval = g->freq ? g->freq : period / 1000;
+
+		if (g->state != GR_OK || now - g->last < MAX(3 * interval, 1000))
+			continue;
+
+		g->state = GR_STALL;
+		PRINT("(%s) stalled, nothing from %s", g->name, g->sender);
+	}
+}
+
 static int isdup(const struct gr *g, size_t seq)
 {
 	size_t i;
@@ -275,6 +325,14 @@ static ssize_t recv_mcast(int sd, struct gr *g)
 #endif
 	}
 
+	if (!grp_eq) {
+		ERROR("Packet for group %s received on wrong socket, expected group %s.",
+		      dst, g->group);
+		return -1;
+	}
+
+	stream_up(g, (inet_addr_t *)&src);
+
 	buf[bytes] = 0;
 	ptr = strstr(buf, MAGIC_KEY);
 	if (ptr)
@@ -287,15 +345,14 @@ static ssize_t recv_mcast(int sd, struct gr *g)
 		return -1;
 	}
 	seq = atoi(ptr + strlen(SEQ_KEY));
+	if (!g->freq || seq == 0) {
+		ptr = strstr(buf, FREQ_KEY);
+		if (ptr)
+			g->freq = atoi(ptr + strlen(FREQ_KEY));
+	}
 
 	DEBUG("Count %5zu, our PID %d, sender PID %d, group %s, exp. seq: %zu, recv. seq: %zu, msg: %s",
 	      g->count, getpid(), pid, g->group, g->seq, seq, buf);
-
-	if (!grp_eq) {
-		ERROR("Packet for group %s received on wrong socket, expected group %s.",
-		      dst, g->group);
-		return -1;
-	}
 
 	if (g->seq > 0 && g->seq != seq) {
 		if (seq == 0) {
@@ -304,6 +361,7 @@ static ssize_t recv_mcast(int sd, struct gr *g)
 			/* sender restarted, clear history to prevent false dup counts */
 			for (i = 0; i < STATUS_POS; i++)
 				g->seqnos[i] = 0;
+			PRINT("(%s) sender restarted", g->name);
 
 			g->gaps++;
 			g->status[STATUS_POS] = ' ';
@@ -313,9 +371,12 @@ static ssize_t recv_mcast(int sd, struct gr *g)
 				g->status[STATUS_POS] = ':';
 			} else if (seq < g->seq) {
 				g->order++;
+				if (g->lost > 0)
+					g->lost--;
 				g->status[STATUS_POS] = '<';
 			} else { /* seq > g->seq */
 				g->gaps++;
+				g->lost += seq - g->seq;
 				g->status[STATUS_POS] = ' ';
 			}
 		}

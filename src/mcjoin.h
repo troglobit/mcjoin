@@ -19,6 +19,12 @@
 
 #include "config.h"
 
+#ifdef HAVE_UTILITY_H
+#include <utility.h>		/* MIN()/MAX() SYSV */
+#else
+#include <sys/param.h>		/* MIN()/MAX() */
+#endif
+
 #include "addr.h"
 #include "log.h"
 #include "pev.h"
@@ -39,13 +45,21 @@
 #define HOSTDATE_ROW    2
 #define HEADING_ROW     3
 #define GROUP_ROW       4
-#define LOGHEADING_ROW  (group_num + GROUP_ROW + 1)
+#define LEGEND_ROW      (group_num + GROUP_ROW)
+#define LOGHEADING_ROW  (LEGEND_ROW + 2)
 #define LOG_ROW         (LOGHEADING_ROW + 1)
 
 /* From The Practice of Programming, by Kernighan and Pike */
 #ifndef NELEMS
 #define NELEMS(array) (sizeof(array) / sizeof(array[0]))
 #endif
+
+enum gr_state {
+	GR_WAIT,		/* joined, nothing received yet */
+	GR_OK,
+	GR_STALL,		/* data stopped */
+	GR_FAIL,		/* sender: last send failed */
+};
 
 /* Group info */
 struct gr {
@@ -58,6 +72,7 @@ struct gr {
 	size_t       count;
 	size_t       seq;
 	size_t       gaps;
+	size_t       lost;	/* packets missing from the sequence */
 	size_t       dupes;
 	size_t       order;
 	size_t       delayed;
@@ -65,11 +80,15 @@ struct gr {
 	const char  *source;
 	const char  *group;
 	char        *name;	/* "source,group" */
+	char         sender[INET_ADDRSTR_LEN];
+	enum gr_state state;
+	int64_t      last;	/* msec, time of last packet */
+	int64_t      changed;	/* msec, time of last logged sender change */
+	int          freq;	/* msec, sender's interval */
 	inet_addr_t  src;
 	inet_addr_t  grp;	/* to */
 	size_t       seqnos[STATUS_HISTORY]; /* for dup detection */
 	char         status[STATUS_HISTORY];
-	size_t       spin;
 };
 
 TAILQ_HEAD(gr_list, gr);
@@ -94,8 +113,6 @@ extern unsigned char ttl;
 
 extern size_t group_num;
 
-extern void plotter_show(int signo);
-
 /* strlcpy.c */
 #ifndef HAVE_STRLCPY
 size_t strlcpy(char *dst, const char *src, size_t len);
@@ -106,7 +123,7 @@ extern int daemonize     (void);
 
 /* receiver.c */
 extern int receiver_init (void);
-extern int receiver      (int count);
+extern void receiver_poll(void);
 
 /* sender.c */
 extern int sender_init   (void);

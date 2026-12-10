@@ -179,6 +179,62 @@ Also, like most network applications, to run properly
 needs both the loopback (lo) interface and a default route set up.  At
 least in the default (receiver) case.  In a network namespace neither of
 these are set up by default.
+.Sh DISPLAY
+When run in a terminal
+.Nm
+shows one row per group.  The
+.Cm t
+key toggles between three views of the same groups: plotter with packet
+loss, plotter with rate, and statistics.
+.Pp
+The
+.Sy State
+column tells if a group works:
+.Pp
+.Bl -tag -width stall -compact -offset indent
+.It Cm wait
+Group joined, no data received yet
+.It Cm ok
+Receiving, or as sender, sending
+.It Cm stall
+Data stopped, three packets in a row are overdue
+.It Cm fail
+Sender only, the last packet could not be sent
+.El
+.Pp
+The
+.Sy Plotter
+has one cell per interval, see
+.Fl f ,
+with the newest to the right:
+.Pp
+.Bl -tag -width stall -compact -offset indent
+.It Cm \&.
+Packet received, or sent
+.It Cm _
+Packet received late, after an empty interval
+.It Cm \&:
+Duplicate packet
+.It Cm <
+Packet received out of order
+.It Cm I
+Invalid packet, not sent by
+.Nm
+.It Cm E
+Sender only, failed sending
+.El
+.Pp
+An empty cell means nothing was received in that interval.
+.Pp
+.Sy Lost
+is the number of packets missing from the sender's sequence, and
+.Sy Loss
+is the same in percent of the packets sent.  Packets sent before the
+group was joined do not count.
+.Pp
+The log below the groups tells when a group starts receiving and from
+which address, when its data stalls and resumes, and when the sender
+restarts.
 .Sh INTERACTIVE
 .Nm
 can be controlled at runtime with the following keys:

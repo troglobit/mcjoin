@@ -24,11 +24,6 @@
 #include <string.h>
 #include <stdlib.h>
 #include <time.h>
-#ifdef HAVE_UTILITY_H
-#include <utility.h>		/* MIN() SYSV */
-#else
-#include <sys/param.h>		/* MIN() */
-#endif
 
 #include "log.h"
 #include "mcjoin.h"

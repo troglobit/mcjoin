@@ -121,11 +121,13 @@ static void send_mcast(int sd, struct gr *g)
 	if (sendto(sd, buf, bytes, 0, dest, len) < 0) {
 		ERROR("Failed sending mcast to %s: %s", g->group, strerror(errno));
 		g->status[STATUS_POS] = 'E';
+		g->state = GR_FAIL;
 		g->gaps++;
 	} else {
 		g->bytes += bytes;
 		g->count++;
 		g->status[STATUS_POS] = '.';
+		g->state = GR_OK;
 	}
 }
 
