@@ -441,19 +441,15 @@ static ssize_t recv_mcast(int sd, struct gr *g)
 
 static void receive_cb(int sd, void *arg)
 {
+	static size_t done;
 	struct gr *g = arg;
+	size_t before = g->count;
 
 	recv_mcast(sd, g);
 
-	if (count > 0) {
-		size_t total = count * group_num;
-
-		TAILQ_FOREACH(g, &groups, entry)
-			total -= g->count;
-
-		if (total == 0)
-			pev_exit(0);
-	}
+	/* Done when the last group reaches -c COUNT */
+	if (count > 0 && before < count && g->count >= count && ++done == group_num)
+		pev_exit(0);
 }
 
 int receiver_init(void)
