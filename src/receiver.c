@@ -201,10 +201,12 @@ struct in6_addr *find_dstaddr6(struct msghdr *msgh)
 	return NULL;
 }
 
-static void stream_up(struct gr *g, inet_addr_t *src)
+/* Returns msec since the previous packet, 0 for the first */
+static int64_t stream_up(struct gr *g, inet_addr_t *src)
 {
 	char sender[INET_ADDRSTR_LEN];
 	int64_t now = msec();
+	int64_t since = g->last ? now - g->last : 0;
 
 	inet_address(src, sender, sizeof(sender));
 	if (strcmp(sender, g->sender)) {
@@ -219,10 +221,12 @@ static void stream_up(struct gr *g, inet_addr_t *src)
 	}
 
 	if (g->state == GR_STALL)
-		PRINT("(%s) resumed after %lld sec", g->name, (long long)(now - g->last) / 1000);
+		PRINT("(%s) resumed after %lld sec", g->name, (long long)since / 1000);
 
 	g->state = GR_OK;
 	g->last  = now;
+
+	return since;
 }
 
 /*
@@ -293,6 +297,7 @@ static ssize_t recv_mcast(int sd, struct gr *g)
 	ssize_t bytes;
 	int pid = 0;
 	int grp_eq = 0;
+	int64_t since;
 
 	iov[0].iov_base = buf;
 	iov[0].iov_len  = sizeof(buf);
@@ -338,7 +343,7 @@ static ssize_t recv_mcast(int sd, struct gr *g)
 		return -1;
 	}
 
-	stream_up(g, (inet_addr_t *)&src);
+	since = stream_up(g, (inet_addr_t *)&src);
 
 	buf[bytes] = 0;
 	ptr = strstr(buf, MAGIC_KEY);
@@ -388,7 +393,8 @@ static ssize_t recv_mcast(int sd, struct gr *g)
 			}
 		}
 	} else {
-		if (g->status[STATUS_POS - 1] == ' ' && g->seq > 1) {
+		/* Late when more than half an interval overdue, allow for jitter */
+		if (g->freq && since > g->freq + MAX(g->freq / 2, 10)) {
 			mark(g, '_');
 			g->delayed++;
 		} else
