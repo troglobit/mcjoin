@@ -11,6 +11,9 @@ and easy-to-use tool to test IPv4 and IPv6 multicast, featuring:
 - support for both any source and source specific multicast:
   - ASM (*,G)
   - SSM (S,G)
+  - ASM with excluded sources, `-x SOURCE`
+- packet loss, duplicate, reorder and delay detection per group
+- JSON output and exit status for use in test automation
 - support for both IPv4 & IPv6
 - support for the following operating systems:
   - Linux (GLIBC, musl libc)
@@ -97,6 +100,51 @@ all on the command line, separated with space, or use the `+NUM` syntax.
 at the moment max 2048 groups can be joined.
 
 
+reading the display
+-------------------
+
+    Source,Group State  Plotter, 100 ms/cell               Loss  Packets
+    *,225.1.2.3  ok    [        ......... x..... x.....]   6.0%       47
+    *,225.1.2.4  stall [        .............          ]   0.0%       13
+    *,ff2e::42   wait  [                               ]   0.0%        0
+    . received   _ late   : duplicate   < out of order   x lost   I invalid
+
+each group has a row.  the state is `wait` until the first packet,
+`ok` while packets arrive, and `stall` when three packets in a row are
+overdue.  the plotter has one cell per interval, newest to the right,
+and the legend below the groups explains the symbols.  an empty cell
+means nothing arrived in that interval.
+
+the receiver takes the length of a cell from the sender, which puts its
+interval in every packet, so you only need `-f` on the sender.
+
+press `t` to see rate and bytes, or the counters behind the plotter.
+the log below the groups tells when a group starts receiving and from
+which address, when it stalls and when it resumes.  with more groups
+than rows in the terminal, press Tab and scroll with PgUp/PgDn.
+
+
+test automation
+---------------
+
+`-q` silences everything but errors and `-J` prints the statistics in
+JSON format when mcjoin exits.  to check that 100 packets arrive within
+ten seconds:
+
+    mcjoin -J -c 100 -W 10 225.1.2.3 > result.json
+
+the exit status is 0 when all groups got their 100 packets, 2 when the
+timeout came first, and 1 on error.  `result.json` has, for each group,
+the state, the sender's address, and the number of packets, bytes, and
+lost, delayed, reordered, duplicate and invalid packets.
+
+mcjoin uses the IGMP or MLD version of the kernel.  to test with an
+older version on Linux, force it per interface:
+
+    sysctl net.ipv4.conf.eth0.force_igmp_version=2
+    sysctl net.ipv6.conf.eth0.force_mld_version=1
+
+
 troubleshooting
 ---------------
 
@@ -144,8 +192,9 @@ the `IP_MAX_MEMBERSHIPTS` define.  on Linux this can be tweaked using a
     echo 40 > /proc/sys/net/ipv4/igmp_max_memberships
 
 mcjoin has a different approach, it opens a unique socket per each group
-to join and for each socket disables the odd `IP_MULTICAST_ALL` socket
-option, which is enabled by default.  Citing the Linux `ip(7)` man page,
+to join, binds it to the address of the group, and for each socket
+disables the odd `IP_MULTICAST_ALL` socket option, which is enabled by
+default.  Citing the Linux `ip(7)` man page,
 emphasis added:
 
 > **IP_MULTICAST_ALL** *(since Linux 2.6.31)*
