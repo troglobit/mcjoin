@@ -102,6 +102,34 @@ static int alloc_socket(inet_addr_t group)
 	return sd;
 }
 
+/* An any-source join less the sources given with -x, EXCLUDE mode in RFC3376 */
+static int block_sources(int sd, int proto, int ifindex, struct gr *sg)
+{
+	char src[INET_ADDRSTR_LEN];
+	size_t i;
+
+	for (i = 0; i < exclude_num; i++) {
+		struct group_source_req gsr = { 0 };
+
+		if (exclude[i].ss_family != sg->grp.ss_family)
+			continue;
+
+		gsr.gsr_interface = ifindex;
+		gsr.gsr_group     = sg->grp;
+		gsr.gsr_source    = exclude[i];
+
+		inet_address(&exclude[i], src, sizeof(src));
+		if (setsockopt(sd, proto, MCAST_BLOCK_SOURCE, &gsr, sizeof(gsr))) {
+			ERROR("Failed excluding source %s from group %s: %s", src, sg->group,
+			      strerror(errno));
+			return 1;
+		}
+		PRINT("Excluding source %s from (%s)", src, sg->name);
+	}
+
+	return 0;
+}
+
 static int join_group(struct gr *sg)
 {
 	char src[INET_ADDRSTR_LEN] = "*";
@@ -158,6 +186,8 @@ static int join_group(struct gr *sg)
 		      src, grp, sd, errno, strerror(errno));
 		goto error;
 	}
+	if (!sg->source && block_sources(sd, proto, ifindex, sg))
+		goto error;
 	sg->sd = sd;
 
 	return 0;

@@ -116,6 +116,9 @@ extern unsigned char ttl;
 extern size_t group_num;
 extern int group_rows(void);
 
+extern inet_addr_t *exclude;
+extern size_t exclude_num;
+
 extern int64_t msec(void);
 
 /* strlcpy.c */

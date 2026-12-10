@@ -61,7 +61,7 @@ a sender of the same group and port, add `-s` to the command line.
 
     $ mcjoin -h
     Usage: mcjoin [-dhjJoqsv] [-b BYTES] [-c COUNT] [-f MSEC ][-i IFACE] [-l LEVEL]
-                  [-p PORT] [-t TTL] [-w SEC] [-W SEC]
+                  [-p PORT] [-t TTL] [-w SEC] [-W SEC] [-x SOURCE]
                   [[SOURCE,]GROUP0 .. [SOURCE,]GROUPN | [SOURCE,]GROUP+NUM]
     
     Options:
@@ -85,6 +85,8 @@ a sender of the same group and port, add `-s` to the command line.
       -w SEC      Initial wait before opening sockets
       -W SEC      Timeout, in seconds, before mcjoin exits.  With -c the exit
                   status is 2 if COUNT packets have not been seen by then
+      -x SOURCE   Exclude SOURCE when joining groups without a source.  Give
+                  the option again for more sources
 
     Bug report address : https://github.com/troglobit/mcjoin/issues
     Project homepage   : https://github.com/troglobit/mcjoin/

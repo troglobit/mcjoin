@@ -32,6 +32,7 @@
 .Op Fl t Ar TTL
 .Op Fl w Ar SEC
 .Op Fl W Ar SEC
+.Op Fl x Ar SOURCE
 .Op Ar [SOURCE,]GROUP0[:PORT] .. [SOURCE,]GROUPN[:PORT] | [SOURCE,]GROUP[:PORT]+NUM
 .Sh DESCRIPTION
 .Nm
@@ -155,6 +156,12 @@ exit either after
 seconds, or after
 .Ar COUNT
 packets have been received
+.It Fl x Ar SOURCE
+Exclude
+.Ar SOURCE
+when joining groups given without a source, i.e., join in EXCLUDE mode
+as defined for IGMPv3 and MLDv2.  The option can be given more than
+once, each source applies to all such groups of its address family
 .El
 .Sh EXIT STATUS
 .Bl -tag -width 1 -compact -offset indent

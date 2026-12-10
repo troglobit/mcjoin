@@ -70,6 +70,9 @@ int need6 = 0;
 struct gr_list groups = TAILQ_HEAD_INITIALIZER(groups);
 size_t group_num = 0;
 
+inet_addr_t *exclude;		/* sources to block in (*,G) joins, see issue #31 */
+size_t exclude_num;
+
 char iface[IFNAMSIZ];
 
 #define REFRESH_PERIOD 100000	/* max 10 fps */
@@ -789,7 +792,7 @@ static int usage(int code)
 		ifdefault(iface, sizeof(iface));
 
 	printf("Usage: %s [-dhjJoqsv] [-b BYTES] [-c COUNT] [-f MSEC ][-i IFACE] [-l LEVEL]\n"
-	       "              [-p PORT] [-t TTL] [-w SEC] [-W SEC]\n"
+	       "              [-p PORT] [-t TTL] [-w SEC] [-W SEC] [-x SOURCE]\n"
 	       "              [[SOURCE,]GROUP0[:PORT] .. [SOURCE,]GROUPN[:PORT] |\n"
 	       "               [SOURCE,]GROUP[:PORT]+NUM]\n"
 	       "Options:\n"
@@ -814,6 +817,8 @@ static int usage(int code)
 	       "  -w SEC      Initial wait before opening sockets\n"
 	       "  -W SEC      Timeout, in seconds, before %s exits.  With -c the exit\n"
 	       "              status is 2 if COUNT packets have not been seen by then\n"
+	       "  -x SOURCE   Exclude SOURCE when joining groups without a source.  Give\n"
+	       "              the option again for more sources\n"
 	       "\n"
 	       "Note: IPv6 addresses can be within actual [1:2:3:::1] or have to contain\n"
 	       "      more than one ':' to be differentiated from a custom port number.\n"
@@ -825,6 +830,40 @@ static int usage(int code)
 #endif
 
 	return code;
+}
+
+static int exclude_add(const char *arg)
+{
+	inet_addr_t *addr;
+	void *ptr;
+
+	addr = realloc(exclude, (exclude_num + 1) * sizeof(*addr));
+	if (!addr)
+		return -1;
+	exclude = addr;
+
+	addr = &exclude[exclude_num];
+	memset(addr, 0, sizeof(*addr));
+#ifdef AF_INET6
+	if (inet_ip6(arg)) {
+		addr->ss_family = AF_INET6;
+		ptr = &((struct sockaddr_in6 *)addr)->sin6_addr;
+	} else
+#endif
+	{
+		addr->ss_family = AF_INET;
+		ptr = &((struct sockaddr_in *)addr)->sin_addr;
+	}
+
+	if (inet_pton_port(addr->ss_family, arg, ptr, NULL, 0))
+		return -1;
+
+#ifdef HAVE_STRUCT_SOCKADDR_STORAGE_SS_LEN
+	addr->ss_len = inet_addrlen(addr);
+#endif
+	exclude_num++;
+
+	return 0;
 }
 
 static char *progname(char *arg0)
@@ -850,7 +889,7 @@ int main(int argc, char *argv[])
 	size_t ilen, len;
 
 	ident = progname(argv[0]);
-	while ((c = getopt(argc, argv, "b:c:df:hi:jJl:op:qst:vw:W:")) != EOF) {
+	while ((c = getopt(argc, argv, "b:c:df:hi:jJl:op:qst:vw:W:x:")) != EOF) {
 		switch (c) {
 		case 'b':
 			bytes = (size_t)atoi(optarg);
@@ -935,6 +974,13 @@ int main(int argc, char *argv[])
 
 		case 'W':
 			deadline = atoi(optarg);
+			break;
+
+		case 'x':
+			if (exclude_add(optarg)) {
+				ERROR("Invalid source address: %s", optarg);
+				return 1;
+			}
 			break;
 
 		default:
