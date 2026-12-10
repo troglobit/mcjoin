@@ -4,6 +4,69 @@ ChangeLog
 All notable changes to the project are documented in this file.
 
 
+[UNRELEASED][]
+--------------
+
+The interactive display has been reworked to say what it shows, and to
+stop flickering.  See the DISPLAY section in the man page for details.
+
+**Note:** `mcjoin -c COUNT -W SEC` now exits with status 2 when the
+  timeout comes before all groups have received, or sent, COUNT packets.
+  It used to exit with status 0.
+
+### Changes
+
+- New State column: `wait` until the first packet in a group, `ok`
+  while receiving, `stall` when data stops, and `fail` when the sender
+  cannot send.  Replaces the spinner
+- New Loss column, and Lost in the statistics view, counting packets
+  missing from the sender's sequence
+- New legend row explaining the plotter symbols
+- Lost packets are marked with `x` in the plotter.  When several packets
+  share a plotter cell, the cell shows the worst of them
+- The receiver uses the sender's interval for the plotter, unless `-f`
+  is given, and shows the length of a cell in the plotter heading
+- A packet is late, `_`, when it is more than half the sender's interval
+  overdue, regardless of the length of a plotter cell
+- The log tells when a group starts receiving and from which address,
+  when it stalls and resumes, and when the sender changes or restarts
+- Column names in the statistics view are no longer abbreviated
+- The interactive views use the terminal's alternate screen, the exit
+  statistics are printed when it has been left.  Errors logged while in
+  the views are repeated on stderr at exit
+- Fix #20: add `-q` for quiet operation, `-J` for statistics in JSON
+  format at exit, and exit status 2, see note above
+- Fix #31: add `-x SOURCE` to exclude sources from a (*,G) join, i.e.,
+  EXCLUDE mode in IGMPv3 and MLDv2
+- Fix #39: scroll the groups with Tab and PgUp/PgDn when they do not
+  fit the terminal
+- Receive sockets are bound to the address of their group
+- Add test suite, run with `make check`.  Requires Linux and support for
+  unprivileged network namespaces, or root
+
+### Fixes
+
+- Fix flicker in the interactive views, each frame is now composed in
+  memory and written to the terminal in one go
+- Fix #42: `-W SEC` not accurate for long timeouts, by omrzk
+- Issue #46: the reason for a failed join, or bind, was never shown
+- Fix packets delivered to the socket of another group, and none to
+  their own, when the sender was started before the receiver.  Seen
+  with UDP early demux on Linux 7.0
+- Fix `-c COUNT` on the receiver.  With one silent group mcjoin exited
+  when the other groups together had received its share
+- Fix bogus "received on wrong socket" warning for IPv6 groups written
+  in upper case or within brackets, by Martin Buck
+- Fix truncated IPv6 (S,G) in all views
+- Fix log view hiding the latest messages when several groups are
+  joined, or after resizing the terminal
+- Fix rate that stayed at the last value when a stream stopped, and
+  now scales to M and G
+- Fix lost packets also being counted as delayed
+- Fix terminal size probe eating key presses, the size is now read
+  with `TIOCGWINSZ` when available
+
+
 [v2.12][] - 2025-04-26
 ----------------------
 
@@ -190,7 +253,7 @@ OnTime AS and later at Westermo.  Based on the work by David Stevens
 and developed further by Joachim Nilsson, on his spare time.
 
 
-[UNRELEASED]: https://github.com/troglobit/mcjoin/compare/v2.11...HEAD
+[UNRELEASED]: https://github.com/troglobit/mcjoin/compare/v2.12...HEAD
 [v2.12]:      https://github.com/troglobit/mcjoin/compare/v2.11...v2.12
 [v2.11]:      https://github.com/troglobit/mcjoin/compare/v2.10...v2.11
 [v2.10]:      https://github.com/troglobit/mcjoin/compare/v2.9...v2.10
