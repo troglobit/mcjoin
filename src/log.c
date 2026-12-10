@@ -67,7 +67,7 @@ static int log_ui     = 0;
 static int log_ui_pending = 0;
 static int log_max    = 0;
 static int log_width  = 0;
-static int log_offset = 0;
+static int log_back   = 0;	/* lines scrolled back from the newest */
 static int log_opts   = LOG_NDELAY | LOG_PID;
 
 #define LOG_ERRS 8
@@ -88,8 +88,6 @@ int log_init(int fg, char *ident)
 		log_width = width;
 		if (log_width < 256)
 			log_width = 256;
-
-		log_scroll(0);	/* reset to lwh */
 
 		log_buf = calloc(log_max, sizeof(char *));
 		if (!log_buf)
@@ -191,26 +189,20 @@ int log_level(const char *level)
 	return 0;
 }
 
-/* scroll one page up/down or reset */
+/* scroll half a page up/down or reset */
 void log_scroll(int updown)
 {
 	const int lwh = height - LOG_ROW; /* log window height */
-	const int bot = log_max - lwh;
-	const int top = 0;
 
-	/* reset */
-	if (updown == 0) {
-		log_offset = bot;
-		return;
-	}
+	if (updown == 0)
+		log_back = 0;
+	else
+		log_back -= updown * lwh / 2;
 
-	/* up/down, half-page increments */
-	log_offset += updown * lwh / 2;
-
-	if (log_offset < top)
-		log_offset = top;
-	if (log_offset > bot)
-		log_offset = bot;
+	if (log_back > log_max - lwh)
+		log_back = log_max - lwh;
+	if (log_back < 0)
+		log_back = 0;
 
 	scr_dirty = 1;
 }
@@ -218,12 +210,13 @@ void log_scroll(int updown)
 /* Returns first unused row */
 int log_show(void)
 {
+	const int lwh = height - LOG_ROW;
 	int y = LOG_ROW;
 	int i;
 
 	scr_row(LOGHEADING_ROW, "\e[7m", "%-24s  Log", "Time"); /* Thu Nov  5 09:08:59 2020 */
 
-	for (i = log_offset; i < log_max; i++) {
+	for (i = MAX(log_max - lwh - log_back, 0); i < log_max; i++) {
 		if (y >= height)
 			break;
 
