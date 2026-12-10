@@ -75,8 +75,35 @@ char iface[IFNAMSIZ];
 static char hostinfo[160];
 static int period_fixed;	/* -f given, don't follow the sender */
 static int interval = 100;	/* msec per plotter cell */
+static int group_top;		/* first group shown, see issue #39 */
+static int group_focus;		/* toggled with Tab, see group_focused() */
 static int tui;
 
+
+/* Leave room for the legend, the status row, log heading and three log rows */
+int group_rows(void)
+{
+	int rows = MAX(height - GROUP_ROW - 6, 1);
+
+	return MIN((int)group_num, rows);
+}
+
+/* PgUp/PgDn scroll the groups, not the log */
+static int group_focused(void)
+{
+	return group_focus && group_rows() < (int)group_num;
+}
+
+static void group_scroll(int updown)
+{
+	int rows = group_rows();
+
+	group_top += updown * MAX(rows / 2, 1);
+	if (group_top > (int)group_num - rows)
+		group_top = group_num - rows;
+	if (group_top < 0)
+		group_top = 0;
+}
 
 int64_t msec(void)
 {
@@ -261,9 +288,11 @@ static void groups_show(void)
 	static char mid[STATUS_HISTORY + 4];
 	char heading[32];
 	int sgmax = sgwidth() + 2;
+	int rows = group_rows();
 	int row = GROUP_ROW;
 	struct gr *g;
 	int plot, fill;
+	int i = 0;
 
 	/* source,group state [plotter] columns */
 	fill = pad(width - sgmax - 5 - (int)strlen(columns(NULL)));
@@ -277,8 +306,11 @@ static void groups_show(void)
 	scr_row(HEADING_ROW, "\e[7m", "%-*s%-5s%-*.*s%s", sgmax, "Source,Group", "State",
 		fill, fill, plot ? heading : "", columns(NULL));
 
+	group_scroll(0);
 	TAILQ_FOREACH(g, &groups, entry) {
-		if (row > height)
+		if (i++ < group_top)
+			continue;
+		if (row >= GROUP_ROW + rows)
 			break;
 
 		if (plot)
@@ -288,6 +320,12 @@ static void groups_show(void)
 	}
 
 	scr_row(LEGEND_ROW, "\e[2m", "%s", legend());
+	if (rows < (int)group_num)
+		scr_row(LEGEND_ROW + 1, "\e[2m", "Groups %d-%d of %zu, PgUp/PgDn scroll the %s, Tab the %s",
+			group_top + 1, group_top + rows, group_num,
+			group_focused() ? "groups" : "log", group_focused() ? "log" : "groups");
+	else
+		scr_row(LEGEND_ROW + 1, NULL, "%s", "");
 }
 
 static char *uptime(time_t up)
@@ -349,7 +387,7 @@ static int help_show(void)
 		"h - Toggle this help text       PgDn - Scroll log view down",
 		"l - Toggle debug log          Ctrl-L - Refresh display",
 		"q - Quit mcjoin               Ctrl-C - Quit mcjoin",
-		"t - Toggle viewing modes",
+		"t - Toggle viewing modes         Tab - Scroll groups or log",
 		NULL
 	};
 	const char *views[] = {
@@ -418,7 +456,6 @@ static void paint(void)
 	header_show();
 	groups_show();
 
-	scr_row(LOGHEADING_ROW - 1, NULL, "%s", "");
 	row = help ? help_show() : log_show();
 	while (row <= height)
 		scr_row(row++, NULL, "%s", "");
@@ -531,17 +568,27 @@ static void key_cb(int sd, void *arg)
 		case '\e':
 			switch (check_esc(sd)) {
 			case PG_UP:
-				log_scroll(-1);
+				if (group_focused())
+					group_scroll(-1);
+				else
+					log_scroll(-1);
 				break;
 
 			case PG_DN:
-				log_scroll(+1);
+				if (group_focused())
+					group_scroll(+1);
+				else
+					log_scroll(+1);
 				break;
 
 			default:
 				/* unhandled esc sequence */
 				break;
 			}
+			break;
+
+		case '\t':
+			group_focus ^= 1;
 			break;
 
 		case 'd':

@@ -45,7 +45,7 @@
 #define HOSTDATE_ROW    2
 #define HEADING_ROW     3
 #define GROUP_ROW       4
-#define LEGEND_ROW      (group_num + GROUP_ROW)
+#define LEGEND_ROW      (group_rows() + GROUP_ROW)
 #define LOGHEADING_ROW  (LEGEND_ROW + 2)
 #define LOG_ROW         (LOGHEADING_ROW + 1)
 
@@ -112,6 +112,7 @@ extern size_t count;
 extern unsigned char ttl;
 
 extern size_t group_num;
+extern int group_rows(void);
 
 extern int64_t msec(void);
 
