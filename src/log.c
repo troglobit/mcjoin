@@ -194,36 +194,28 @@ void log_scroll(int updown)
 	if (log_offset > bot)
 		log_offset = bot;
 
-	log_show(0);
+	scr_dirty = 1;
 }
 
-void log_show(int signo)
+/* Returns first unused row */
+int log_show(void)
 {
 	int y = LOG_ROW;
 	int i;
 
-	(void)signo;
-
-	if (help)
-		return;
-
-	gotoxy(0, LOGHEADING_ROW); /* Thu Nov  5 09:08:59 2020 */
-	clsdn();
-	fprintf(stderr, "\e[7m%-24s  Log%*s\e[0m\n", "Time", width - 29, " ");
+	scr_row(LOGHEADING_ROW, "\e[7m", "%-24s  Log", "Time"); /* Thu Nov  5 09:08:59 2020 */
 
 	for (i = log_offset; i < log_max; i++) {
-		char line[width];
-
 		if (y >= height)
 			break;
 
 		if (strlen(log_buf[i]) < 2)
 			continue;
 
-		gotoxy(0, y++);
-		strlcpy(line, log_buf[i], sizeof(line));
-		fputs(line, stderr);
+		scr_row(y++, NULL, "%s", log_buf[i]);
 	}
+
+	return y;
 }
 
 int logit(int prio, char *fmt, ...)
@@ -249,11 +241,13 @@ int logit(int prio, char *fmt, ...)
 			snow = ctime(&now);
 
 			vsnprintf(buf, sizeof(buf), fmt, ap);
+			for (i = strlen(buf); i > 0 && isspace((int)buf[i - 1]); i--)
+				buf[i - 1] = 0;
 			for (ptr = buf; *ptr && isspace((int)*ptr); ptr++)
 				;
 
 			snprintf(log_buf[LOG_POS], log_width, "%24.24s  %s", snow, ptr);
-			log_show(0);
+			scr_dirty = 1;
 		} else {
 			FILE *fp = stdout;
 			int sync = 0;

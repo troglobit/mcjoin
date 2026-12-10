@@ -35,7 +35,7 @@ int  log_prio  (int prio);
 int  log_level (const char *level);
 
 void log_scroll(int updown);
-void log_show  (int signo);
+int  log_show  (void);
 
 int  logit     (int prio, char *fmt, ...);
 

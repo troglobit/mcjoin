@@ -16,10 +16,146 @@
 
 #include "screen.h"
 
+#include <errno.h>
 #include <poll.h>
+#include <stdarg.h>
+#include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 #include <unistd.h>
+
+/* Synchronized output, DEC private mode 2026, ignored if unsupported */
+#define SYNC_BEGIN "\e[?2026h"
+#define SYNC_END   "\e[?2026l"
+
+int scr_dirty;
+
+static char  *scr_buf;
+static size_t scr_len;
+static size_t scr_size;
+
+static int scr_grow(size_t len)
+{
+	size_t size = scr_size ? scr_size : 4096;
+	char *buf;
+
+	len += sizeof(SYNC_BEGIN);
+	while (size < scr_len + len + 1)
+		size *= 2;
+
+	if (size != scr_size) {
+		buf = realloc(scr_buf, size);
+		if (!buf)
+			return -1;
+
+		scr_buf  = buf;
+		scr_size = size;
+	}
+
+	if (!scr_len) {
+		strcpy(scr_buf, SYNC_BEGIN);
+		scr_len = strlen(SYNC_BEGIN);
+	}
+
+	return 0;
+}
+
+void scr_puts(const char *str)
+{
+	size_t len = strlen(str);
+
+	if (scr_grow(len))
+		return;
+
+	memcpy(&scr_buf[scr_len], str, len + 1);
+	scr_len += len;
+}
+
+void scr_printf(const char *fmt, ...)
+{
+	char buf[128];
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+
+	scr_puts(buf);
+}
+
+/*
+ * Full-width row, clipped and padded rather than erased so nothing
+ * blinks.  SGR escape sequences in the text take up no columns.
+ */
+void scr_row(int row, const char *attr, const char *fmt, ...)
+{
+	char line[2048];
+	const char *ptr;
+	va_list ap;
+	int col = 0;
+	char *out;
+
+	if (row < 1 || row > height)
+		return;
+
+	va_start(ap, fmt);
+	vsnprintf(line, sizeof(line), fmt, ap);
+	va_end(ap);
+
+	scr_printf("\e[%d;1H%s", row, attr ? attr : "");
+	if (scr_grow(strlen(line) + width))
+		return;
+
+	out = &scr_buf[scr_len];
+	for (ptr = line; *ptr; ptr++) {
+		if (*ptr == '\e') {
+			while (*ptr && *ptr != 'm')
+				*out++ = *ptr++;
+			if (!*ptr)
+				break;
+		} else if (col++ >= width)
+			continue;
+
+		*out++ = *ptr;
+	}
+	while (col++ < width)
+		*out++ = ' ';
+	scr_len = out - scr_buf;
+
+	scr_puts("\e[0m");
+}
+
+static void scr_write(const char *buf, size_t len)
+{
+	while (len > 0) {
+		struct pollfd pfd = { STDERR_FILENO, POLLOUT, 0 };
+		ssize_t num;
+
+		num = write(STDERR_FILENO, buf, len);
+		if (num > 0) {
+			buf += num;
+			len -= num;
+			continue;
+		}
+
+		if (errno == EINTR)
+			continue;
+		/* stdin is non-blocking and may share its tty with stderr */
+		if (errno != EAGAIN || poll(&pfd, 1, 100) <= 0)
+			break;
+	}
+}
+
+void scr_flush(void)
+{
+	scr_dirty = 0;
+	if (!scr_len)
+		return;
+
+	scr_puts(SYNC_END);
+	scr_write(scr_buf, scr_len);
+	scr_len = 0;
+}
 
 #ifdef HAVE_TERMIOS_H
 static struct	termios	oldtty;			/* POSIX tty settings. */

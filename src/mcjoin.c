@@ -69,6 +69,10 @@ size_t group_num = 0;
 
 char iface[IFNAMSIZ];
 
+#define REFRESH_PERIOD 100000	/* max 10 fps */
+
+static char hostinfo[160];
+
 
 static char spin(struct gr *g)
 {
@@ -103,6 +107,11 @@ void progress_show(int signo)
 		progress();
 }
 
+static int pad(int len)
+{
+	return len > 0 ? len : 0;
+}
+
 static int sgwidth(void)
 {
 	struct gr *g;
@@ -131,10 +140,9 @@ void plotter_show(int signo)
 	sgmax  = sgwidth();
 	sgmax += 2;
 
-	gotoxy(0, HEADING_ROW);
-	fprintf(stderr, "\e[K\e[7m%-*s  Plotter%*s %8s\e[0m",
+	scr_row(HEADING_ROW, "\e[7m", "%-*s  Plotter%*s %8s",
 		sgmax, "Source,Group",
-		width - (sgmax + 18), " ",
+		pad(width - (sgmax + 18)), "",
 		"Packets");
 	swidth = width - (sgmax + 12);
 	if (swidth > STATUS_HISTORY)
@@ -145,11 +153,11 @@ void plotter_show(int signo)
 		char sgbuf[35];
 		char act = 0;
 
-		gotoxy(0, GROUP_ROW + i++);
 		act = spin(g);
 
 		snprintf(sgbuf, sizeof(sgbuf), "%s,%s", g->source ? g->source : "*", g->group);
-		fprintf(stderr, "\e[K%-*s%c [%s] %8zu", sgmax, sgbuf, act, &g->status[spos], g->count);
+		scr_row(GROUP_ROW + i++, NULL, "%-*s%c [%s] %8zu", sgmax, sgbuf, act,
+			&g->status[spos], g->count);
 	}
 }
 
@@ -202,10 +210,9 @@ void plotbps_show(int signo)
 	sgmax  = sgwidth();
 	sgmax += 2;
 
-	gotoxy(0, HEADING_ROW);
-	fprintf(stderr, "\e[K\e[7m%-*s  Plotter%*s %6s %7s %8s\e[0m",
+	scr_row(HEADING_ROW, "\e[7m", "%-*s  Plotter%*s %6s %7s %8s",
 		sgmax, "Source,Group",
-		width - (sgmax + 33), " ",
+		pad(width - (sgmax + 33)), "",
 		"Rate",
 		"Bytes",
 		"Packets");
@@ -218,11 +225,10 @@ void plotbps_show(int signo)
 		char sgbuf[35];
 		char act = 0;
 
-		gotoxy(0, GROUP_ROW + i++);
 		act = spin(g);
 
 		snprintf(sgbuf, sizeof(sgbuf), "%s,%s", g->source ? g->source : "*", g->group);
-		fprintf(stderr, "\e[K%-*s%c [%s] %6s %7s %8zu", sgmax, sgbuf, act,
+		scr_row(GROUP_ROW + i++, NULL, "%-*s%c [%s] %6s %7s %8zu", sgmax, sgbuf, act,
 			&g->status[spos], ratef(g->rate), bytef(g->bytes), g->count);
 	}
 }
@@ -238,23 +244,18 @@ void stats_show(int signo)
 	sgmax  = sgwidth();
 	sgmax += 2;
 
-	w = width - (sgmax + 41);
-	if (w < 0)
-		w = 0;
+	w = pad(width - (sgmax + 41));
 
-	gotoxy(0, HEADING_ROW);
-	fprintf(stderr, "\e[K\e[7m%-*s%*s%4s %4s %4s %4s %4s %7s %8s\e[0m",
-		sgmax, "Source,Group", w, " ",
+	scr_row(HEADING_ROW, "\e[7m", "%-*s%*s%4s %4s %4s %4s %4s %7s %8s",
+		sgmax, "Source,Group", w, "",
 		"Inv", "Del", "Gaps", "Ordr", "Dups", "Bytes", "Packets");
 
 	TAILQ_FOREACH(g, &groups, entry) {
 		char sgbuf[35];
 
-		gotoxy(0, GROUP_ROW + i++);
-
 		snprintf(sgbuf, sizeof(sgbuf), "%s,%s", g->source ? g->source : "*", g->group);
-		fprintf(stderr, "\e[K%-*s%*s%4zu %4zu %4zu %4zu %4zu %7s %8zu", sgmax, sgbuf,
-			w, " ", g->invalid, g->delayed, g->gaps, g->order, g->dupes,
+		scr_row(GROUP_ROW + i++, NULL, "%-*s%*s%4zu %4zu %4zu %4zu %4zu %7s %8zu", sgmax, sgbuf,
+			w, "", g->invalid, g->delayed, g->gaps, g->order, g->dupes,
 			bytef(g->bytes), g->count);
 	}
 }
@@ -266,10 +267,6 @@ void stats_show(int signo)
 void present(int signo)
 {
 	switch (pres) {
-	case 1:
-		progress_show(signo);
-		break;
-
 	case 2:
 		plotter_show(signo);
 		break;
@@ -347,7 +344,8 @@ static void show_stats(void)
 	PRINT("Uptime: %s", uptime(now - start));
 }
 
-static void help_show(void)
+/* Returns first unused row */
+static int help_show(void)
 {
 	const char *support[] = {
 		PACKAGE_BUGREPORT,
@@ -362,7 +360,7 @@ static void help_show(void)
 		"t - Toggle viewing modes",
 		NULL
 	};
-	int i, w = 0;
+	int i, row, w = 0;
 
 	for (i = 0; keys[i]; i++) {
 		int l;
@@ -372,77 +370,75 @@ static void help_show(void)
 			w = l;
 	}
 
-	gotoxy(0, LOGHEADING_ROW);
-	clsdn();
-
-	fprintf(stderr, "\e[7mHelp%*s\e[0m\r\n", width - 4, " ");
-	fprintf(stderr, "\r\n");
+	row = LOGHEADING_ROW;
+	scr_row(row++, "\e[7m", "Help");
+	scr_row(row++, NULL, "%s", "");
 	for (i = 0; keys[i]; i++)
-		fprintf(stderr, "%*s%s\r\n", (width - w) / 2, " ", keys[i]);
+		scr_row(row++, NULL, "%*s%s", pad((width - w) / 2), "", keys[i]);
 
-	fprintf(stderr, "\e[4m%*s\e[0m\r\n", width, " ");
+	scr_row(row++, "\e[4m", "%s", "");
 	w = (int)(strlen(support[0]) + strlen(support[1]) + 3);
 	if (w > width) {
 		for (i = 0; support[i]; i++) {
 			w = strlen(support[i]);
-			fprintf(stderr, "%*s%s\r\n", (width - w) / 2, " ", support[i]);
+			scr_row(row++, NULL, "%*s%s", pad((width - w) / 2), "", support[i]);
 		}
 	} else
-		fprintf(stderr, "%*s%s | %s\r\n", (width - w) / 2, " ", support[0], support[1]);
+		scr_row(row++, NULL, "%*s%s | %s", pad((width - w) / 2), "", support[0], support[1]);
+
+	return row;
 }
 
-static void prettyprint(FILE *fp, const char *str)
+static void header_show(void)
 {
-	fputs("\e[2m", fp);
-	while (*str) {
-		if (isupper(*str)) {
-			fputs("\e[0m\e[1m", fp);
-			fputc(*str, fp);
-			fputs("\e[0m\e[2m", fp);
-		} else
-			fputc(*str, fp);
+	const char *title = join ? "mcjoin :: receiving multicast" : "mcjoin :: sending multicast";
+	const int howto = 22;	/* [Help | Toggle | Quit] */
+	time_t now = time(NULL);
+	int pos;
 
-		str++;
-	}
-	fputs("\e[0m", fp);
+	pos = pad((width - (int)strlen(title)) / 2);
+	scr_row(TITLE_ROW, NULL, "%*s\e[1m%s\e[0m%*s", pos, "", title,
+		pad(width - pos - (int)strlen(title)), uptime(now - start));
+
+	pos = pad((width - howto) / 2 - (int)strlen(hostinfo));
+	scr_row(HOSTDATE_ROW, NULL, "%s%*s"
+		"\e[2m[\e[0;1mH\e[0;2melp | \e[0;1mT\e[0;2moggle | \e[0;1mQ\e[0;2muit]\e[0m"
+		"%*.24s", hostinfo, pos, "",
+		pad(width - (int)strlen(hostinfo) - pos - howto), ctime(&now));
 }
 
-static void redraw(int signo)
+static void paint(void)
 {
-	const char *howto = "[Help | Toggle | Quit]";
-	const char *title;
+	int row;
 
-	if (pres == 1 || !foreground)
-		return;
+	header_show();
+	present(0);
 
-	if (signo)
-		ttsize(&width, &height);
+	scr_row(LOGHEADING_ROW - 1, NULL, "%s", "");
+	row = help ? help_show() : log_show();
+	while (row <= height)
+		scr_row(row++, NULL, "%s", "");
 
-	if (!join)
-		title = "mcjoin :: sending multicast";
-	else
-		title = "mcjoin :: receiving multicast";
-
-	cls();
-	gotoxy((width - strlen(title)) / 2, TITLE_ROW);
-	fprintf(stderr, "\e[1m%s\e[0m", title);
-	gotoxy((width - strlen(howto)) / 2, HOSTDATE_ROW);
-	prettyprint(stderr, howto);
-
-	if (signo) {
-		present(signo);
-		if (help)
-			help_show();
-		else
-			log_show(signo);
-	}
+	scr_flush();
 }
 
 static void sigwinch_cb(int signo, void *arg)
 {
 	(void)signo;
 	(void)arg;
-	redraw(1);
+
+	ttsize(&width, &height);
+	cls();
+	scr_dirty = 1;
+}
+
+static void refresh_cb(int id, void *arg)
+{
+	(void)id;
+	(void)arg;
+
+	if (scr_dirty)
+		paint();
 }
 
 static void exit_loop(int signo, void *arg)
@@ -496,7 +492,7 @@ static void key_cb(int sd, void *arg)
 	if (read(sd, &ch, sizeof(ch)) != -1) {
 		switch (ch) {
 		case '\f':
-			redraw(1);
+			cls();
 			break;
 
 		case '\e':
@@ -524,10 +520,6 @@ static void key_cb(int sd, void *arg)
 
 		case 'h':
 			help ^= 1;
-			if (help)
-				help_show();
-			else
-				log_show(0);
 			break;
 
 		case 'l':
@@ -547,14 +539,14 @@ static void key_cb(int sd, void *arg)
 			pres++;
 			if (pres > 4)
 				pres = 2;
-			else
-				present(0);
 			break;
 
 		default:
 			DEBUG("Got char 0x%02x", ch);
 			break;
 		}
+
+		scr_dirty = 1;
 	}
 }
 
@@ -565,7 +557,10 @@ static void scroll_cb(int id, void *arg)
 	(void)id;
 	(void)arg;
 
-	present(0);
+	if (pres == 1)
+		progress_show(0);
+	else
+		scr_dirty = 1;
 
 	/* age all groups */
 	TAILQ_FOREACH(g, &groups, entry) {
@@ -581,8 +576,6 @@ static void clock_cb(int id, void *arg)
 	char buf[INET_ADDRSTR_LEN] = "0.0.0.0";
 	inet_addr_t addr = { 0 };
 	char hostname[80];
-	const char *str;
-	time_t now, up;
 
 	(void)id;
 	(void)arg;
@@ -591,19 +584,8 @@ static void clock_cb(int id, void *arg)
 	ifinfo(iface, &addr, AF_UNSPEC);
 	inet_address(&addr, buf, sizeof(buf));
 
-	now = time(NULL);
-	up = now - start;
-
-	gotoxy(0, HOSTDATE_ROW);
-	fprintf(stderr, "%s (%s@%s)", hostname, buf, iface);
-
-	str = uptime(up);
-	gotoxy(width - strlen(str) + 1, TITLE_ROW);
-	fputs(str, stderr);
-
-	str = ctime(&now);
-	gotoxy(width - strlen(str) + 2, HOSTDATE_ROW);
-	fputs(str, stderr);
+	snprintf(hostinfo, sizeof(hostinfo), "%s (%s@%s)", hostname, buf, iface);
+	scr_dirty = 1;
 }
 
 static void rate_cb(int id, void *arg)
@@ -969,6 +951,7 @@ int main(int argc, char *argv[])
 
 		pev_sig_add(SIGWINCH, sigwinch_cb, NULL);
 		pev_timer_add(0, 1000000, clock_cb, NULL);
+		pev_timer_add(0, REFRESH_PERIOD, refresh_cb, NULL);
 		pev_timer_add(0, 5000000, rate_cb, NULL);
 
 		flags = fcntl(STDIN_FILENO, F_GETFL);
@@ -995,10 +978,11 @@ int main(int argc, char *argv[])
 
 	if (foreground && pres > 1) {
 		ttraw();
+		cls();
 		hidecursor();
+		clock_cb(0, NULL);
+		paint();
 	}
-
-	redraw(1);
 
 	rc = pev_run();
 	if (!rc) {
@@ -1008,8 +992,11 @@ int main(int argc, char *argv[])
 
 	if (foreground) {
 		if (pres > 1) {
+			help = 0;
+			paint();
 			gotoxy(0, EXIT_ROW);
 			showcursor();
+			scr_flush();
 			ttcooked();
 		} else
 			puts("");

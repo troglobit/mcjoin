@@ -25,15 +25,13 @@
 #endif
 
 /* Esc[2J                     - Clear screen */
-#define cls()                 fputs("\e[2J", stderr)
-/* Esc[0J                     - Clear screen from cursor down */
-#define clsdn()               fputs("\e[0J", stderr)
+#define cls()                 scr_puts("\e[2J")
 /* Esc[Line;ColumnH           - Moves the cursor to the specified position (coordinates) */
-#define gotoxy(x,y)           fprintf(stderr, "\e[%d;%dH", (int)(y), (int)(x))
+#define gotoxy(x,y)           scr_printf("\e[%d;%dH", (int)(y), (int)(x))
 /* Esc[?25l (lower case L)    - Hide Cursor */
-#define hidecursor()          fputs("\e[?25l", stderr)
+#define hidecursor()          scr_puts("\e[?25l")
 /* Esc[?25h (lower case H)    - Show Cursor */
-#define showcursor()          fputs("\e[?25h", stderr)
+#define showcursor()          scr_puts("\e[?25h")
 
 #ifdef HAVE_TERMIOS_H
 /*
@@ -57,6 +55,13 @@ int ttsize   (int *, int *);
 #define ttsize(a,b) 0
 
 #endif /* HAVE_TERMIOS_H */
+
+extern int scr_dirty;
+
+void scr_puts   (const char *str);
+void scr_printf (const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+void scr_row    (int row, const char *attr, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
+void scr_flush  (void);
 
 void progress(void);
 
