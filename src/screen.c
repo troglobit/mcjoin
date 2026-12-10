@@ -23,6 +23,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <unistd.h>
+#include <sys/ioctl.h>
 
 /* Synchronized output, DEC private mode 2026, ignored if unsupported */
 #define SYNC_BEGIN "\e[?2026h"
@@ -209,6 +210,20 @@ int ttsize(int *cols, int *rows)
 	struct pollfd fd = { STDIN_FILENO, POLLIN, 0 };
 	struct termios tc, saved;
 	int rc;
+
+#ifdef TIOCGWINSZ
+	struct winsize ws;
+
+	/* Serial consoles report 0x0, fall back to probing */
+	if (!ioctl(STDERR_FILENO, TIOCGWINSZ, &ws) && ws.ws_col && ws.ws_row) {
+		if (rows)
+			*rows = ws.ws_row;
+		if (cols)
+			*cols = ws.ws_col;
+
+		return 0;
+	}
+#endif
 
 	/* disable output while probing terminal size */
 	rc = tcgetattr(STDERR_FILENO, &tc);
