@@ -337,16 +337,9 @@ static ssize_t recv_mcast(int sd, struct gr *g)
 
 static void receive_cb(int sd, void *arg)
 {
-	struct gr *g;
+	struct gr *g = arg;
 
-	(void)arg;
-
-	TAILQ_FOREACH(g, &groups, entry) {
-		if (g->sd == sd) {
-			recv_mcast(sd, g);
-			break;
-		}
-	}
+	recv_mcast(sd, g);
 
 	if (count > 0) {
 		size_t total = count * group_num;
@@ -367,7 +360,7 @@ int receiver_init(void)
 		if (join_group(g))
 			return 1;
 
-		if (pev_sock_add(g->sd, receive_cb, NULL) == -1)
+		if (pev_sock_add(g->sd, receive_cb, g) == -1)
 			return 1;
 	}
 
