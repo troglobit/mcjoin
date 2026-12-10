@@ -22,3 +22,10 @@ debian/mcjoin/*
 debian/mcjoin.debhelper.log
 debian/mcjoin.substvars
 debian/files
+test/*.log
+test/*.trs
+src/*.log
+src/*.trs
+.deps
+src/mcjoin
+src/pev-timer-test

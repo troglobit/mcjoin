@@ -36,6 +36,9 @@ jobs:
       - name: Build
         run: |
           make V=1
+      - name: Test
+        run: |
+          sudo make check || (cat test/test-suite.log; false)
       - name: Install
         run: |
           DESTDIR=~/tmp make install-strip

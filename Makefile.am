@@ -1,4 +1,4 @@
-SUBDIRS           = src
+SUBDIRS           = src test
 dist_man1_MANS    = mcjoin.1
 doc_DATA          = README.md LICENSE doc/mcjoin-send.jpg doc/mcjoin-recv.jpg
 EXTRA_DIST        = README.md LICENSE ChangeLog.md doc/mcjoin-send.jpg doc/mcjoin-recv.jpg
