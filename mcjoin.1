@@ -217,6 +217,8 @@ Packet received late, after an empty interval
 Duplicate packet
 .It Cm <
 Packet received out of order
+.It Cm x
+Packets lost before this one
 .It Cm I
 Invalid packet, not sent by
 .Nm
@@ -224,7 +226,9 @@ Invalid packet, not sent by
 Sender only, failed sending
 .El
 .Pp
-An empty cell means nothing was received in that interval.
+An empty cell means nothing was received in that interval.  When
+several packets arrive in the same interval, the cell shows the worst
+of them, in the order above.
 .Pp
 .Sy Lost
 is the number of packets missing from the sender's sequence, and

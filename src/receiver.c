@@ -252,6 +252,16 @@ void receiver_poll(void)
 	}
 }
 
+/* Several packets may share a plotter cell, show the worst, see mcjoin(1) */
+static void mark(struct gr *g, char ch)
+{
+	const char *worst = " ._:<xI";
+	char *cell = &g->status[STATUS_POS];
+
+	if (strchr(worst, ch) > strchr(worst, *cell))
+		*cell = ch;
+}
+
 static int isdup(const struct gr *g, size_t seq)
 {
 	size_t i;
@@ -340,7 +350,7 @@ static ssize_t recv_mcast(int sd, struct gr *g)
 	ptr = strstr(buf, SEQ_KEY);
 	if (!ptr) {
 		g->invalid++;
-		g->status[STATUS_POS] = 'I';
+		mark(g, 'I');
 		g->count++;
 		return -1;
 	}
@@ -364,28 +374,28 @@ static ssize_t recv_mcast(int sd, struct gr *g)
 			PRINT("(%s) sender restarted", g->name);
 
 			g->gaps++;
-			g->status[STATUS_POS] = ' ';
+			mark(g, '.');
 		} else {
 			if (isdup(g, seq)) {
 				g->dupes++;
-				g->status[STATUS_POS] = ':';
+				mark(g, ':');
 			} else if (seq < g->seq) {
 				g->order++;
 				if (g->lost > 0)
 					g->lost--;
-				g->status[STATUS_POS] = '<';
+				mark(g, '<');
 			} else { /* seq > g->seq */
 				g->gaps++;
 				g->lost += seq - g->seq;
-				g->status[STATUS_POS] = ' ';
+				mark(g, 'x');
 			}
 		}
 	} else {
 		if (g->status[STATUS_POS - 1] == ' ' && g->seq > 1) {
-			g->status[STATUS_POS] = '_';
+			mark(g, '_');
 			g->delayed++;
 		} else
-			g->status[STATUS_POS] = '.';
+			mark(g, '.');
 	}
 
 	g->seqnos[STATUS_POS] = seq;

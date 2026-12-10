@@ -242,7 +242,7 @@ static const char *legend(void)
 	if (!join)
 		return ". sent   E send failed";
 
-	return ". received   _ late   : duplicate   < out of order   I invalid   (blank) nothing";
+	return ". received   _ late   : duplicate   < out of order   x lost   I invalid";
 }
 
 static void groups_show(void)
