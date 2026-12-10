@@ -155,8 +155,8 @@ static int join_group(struct gr *sg)
 	PRINT("Joining (%s,%s) on %s, ifindex: %d, sd: %d", src, grp, iface, ifindex, sd);
 
 	if (setsockopt(sd, proto, op, arg, len)) {
-		ERROR("Failed %s group (%s,%s) on sd %d ... %d: %s",
-		      src, grp, "joining", sd, errno, strerror(errno));
+		ERROR("Failed joining group (%s,%s) on sd %d ... %d: %s",
+		      src, grp, sd, errno, strerror(errno));
 		goto error;
 	}
 	sg->sd = sd;

@@ -463,6 +463,7 @@ static void tui_init(void)
 	altscreen();
 	cls();
 	hidecursor();
+	log_tui(1);
 	clock_cb(0, NULL);
 	paint();
 }

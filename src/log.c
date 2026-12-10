@@ -69,6 +69,7 @@ CODE prioritynames[] = {
 static int log_pri   = LOG_NOTICE;
 static int log_syslog = 0;
 static int log_ui     = 0;
+static int log_ui_pending = 0;
 static int log_max    = 0;
 static int log_width  = 0;
 static int log_offset = 0;
@@ -109,7 +110,7 @@ int log_init(int fg, char *ident)
 			}
 		}
 
-		log_ui = 1;
+		log_ui_pending = 1;
 		return 0;
 	}
 
@@ -141,7 +142,8 @@ int log_exit(void)
 
 /*
  * When disabled, log to stdout/stderr instead of the log pane.  Errors
- * shown in the pane are lost with it, so replay them.
+ * shown in the pane are lost with it, so replay them.  Before the pane
+ * is first enabled it collects what it will show, see logit().
  */
 void log_tui(int enable)
 {
@@ -153,6 +155,7 @@ void log_tui(int enable)
 	}
 
 	log_ui = enable && log_buf;
+	log_ui_pending = 0;
 }
 
 int log_prio(int pri)
@@ -249,8 +252,9 @@ int logit(int prio, char *fmt, ...)
 	if (log_syslog)
 		vsyslog(prio, fmt, ap);
 	else if (prio <= log_pri) {
-		if (log_ui) {
+		if (log_ui || log_ui_pending) {
 			char buf[log_width];
+			va_list aq;
 			char *ptr;
 			int i;
 
@@ -260,17 +264,22 @@ int logit(int prio, char *fmt, ...)
 			now = time(NULL);
 			snow = ctime(&now);
 
-			vsnprintf(buf, sizeof(buf), fmt, ap);
+			va_copy(aq, ap);
+			vsnprintf(buf, sizeof(buf), fmt, aq);
+			va_end(aq);
 			for (i = strlen(buf); i > 0 && isspace((int)buf[i - 1]); i--)
 				buf[i - 1] = 0;
 			for (ptr = buf; *ptr && isspace((int)*ptr); ptr++)
 				;
 
 			snprintf(log_buf[LOG_POS], log_width, "%24.24s  %s", snow, ptr);
-			if (prio <= LOG_ERR)
+			if (log_ui && prio <= LOG_ERR)
 				strlcpy(log_errs[log_errnum++ % LOG_ERRS], log_buf[LOG_POS], sizeof(log_errs[0]));
 			scr_dirty = 1;
-		} else {
+		}
+
+		/* No pane yet to show errors in, see issue #46 */
+		if (!log_ui && (!log_ui_pending || prio <= LOG_ERR)) {
 			FILE *fp = stdout;
 			int sync = 0;
 
