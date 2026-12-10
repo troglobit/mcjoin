@@ -1,3 +1,21 @@
+mcjoin (2.13) unstable; urgency=medium
+
+  * Reworked interactive display: no flicker, new State and Loss columns,
+    a legend for the plotter symbols, and lost packets marked in the
+    plotter.  The receiver follows the sender's interval
+  * Exit status 2 when -W expires before -c packets have been received
+  * Fix #20: add -q for quiet operation and -J for statistics in JSON
+  * Fix #31: add -x SOURCE to exclude sources from a (*,G) join
+  * Fix #39: scroll the groups when they do not fit the terminal
+  * Fix #42: -W not accurate for long timeouts, by omrzk
+  * Fix packets delivered to the socket of another group when the sender
+    was started before the receiver
+  * Fix -c on the receiver when one of several groups is silent
+  * Add test suite, run with make check
+  * See ChangeLog.md for the full list, and for v2.11 and v2.12
+
+ -- Joachim Wiberg <troglobit@gmail.com>  Thu, 10 Dec 2026 21:30:00 +0100
+
 mcjoin (2.10) unstable; urgency=medium
 
   * Fix #18: optional trailing group port arguments ip4/ip6, by Adam Young

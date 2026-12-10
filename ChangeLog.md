@@ -4,8 +4,8 @@ ChangeLog
 All notable changes to the project are documented in this file.
 
 
-[UNRELEASED][]
---------------
+[v2.13][] - 2026-12-10
+----------------------
 
 The interactive display has been reworked to say what it shows, and to
 stop flickering.  See the DISPLAY section in the man page for details.
@@ -253,7 +253,8 @@ OnTime AS and later at Westermo.  Based on the work by David Stevens
 and developed further by Joachim Nilsson, on his spare time.
 
 
-[UNRELEASED]: https://github.com/troglobit/mcjoin/compare/v2.12...HEAD
+[UNRELEASED]: https://github.com/troglobit/mcjoin/compare/v2.13...HEAD
+[v2.13]:      https://github.com/troglobit/mcjoin/compare/v2.12...v2.13
 [v2.12]:      https://github.com/troglobit/mcjoin/compare/v2.11...v2.12
 [v2.11]:      https://github.com/troglobit/mcjoin/compare/v2.10...v2.11
 [v2.10]:      https://github.com/troglobit/mcjoin/compare/v2.9...v2.10
