@@ -47,6 +47,7 @@ int help = 0;
 int pres = 2;			/* 0: none, 1: old dots, 2-4: interactive views */
 int join = 1;
 int quiet = 0;
+int json = 0;
 int debug = 0;
 int hastty = 1;
 int duplicate = 0;		/* duplicate seqnos as sender, for testing */
@@ -191,24 +192,32 @@ static char *ratef(size_t bps)
 	return buf;
 }
 
-static const char *statef(const struct gr *g)
-{
-	static const char *state[] = {
-		[GR_WAIT]  = "\e[33mwait\e[0m ",
-		[GR_OK]    = "\e[32mok\e[0m   ",
-		[GR_STALL] = "\e[1;31mstall\e[0m",
-		[GR_FAIL]  = "\e[1;31mfail\e[0m ",
-	};
+static const char *state_name[] = {
+	[GR_WAIT]  = "wait",
+	[GR_OK]    = "ok",
+	[GR_STALL] = "stall",
+	[GR_FAIL]  = "fail",
+};
 
-	return state[g->state];
+static const char *state_color[] = {
+	[GR_WAIT]  = "33",
+	[GR_OK]    = "32",
+	[GR_STALL] = "1;31",
+	[GR_FAIL]  = "1;31",
+};
+
+static double loss(const struct gr *g)
+{
+	size_t expected = g->count - g->dupes - g->invalid + g->lost;
+
+	return expected ? 100.0 * g->lost / expected : 0.0;
 }
 
 static const char *lossf(const struct gr *g)
 {
 	static char buf[16];
-	size_t expected = g->count - g->dupes - g->invalid + g->lost;
 
-	snprintf(buf, sizeof(buf), "%.1f%%", expected ? 100.0 * g->lost / expected : 0.0);
+	snprintf(buf, sizeof(buf), "%.1f%%", loss(g));
 
 	return buf;
 }
@@ -316,7 +325,8 @@ static void groups_show(void)
 
 		if (plot)
 			snprintf(mid, sizeof(mid), " [%s]", &g->status[STATUS_HISTORY - 1 - plot]);
-		scr_row(row++, NULL, "%-*s%s%-*s%s", sgmax, g->name, statef(g),
+		scr_row(row++, NULL, "%-*s\e[%sm%-5s\e[0m%-*s%s", sgmax, g->name,
+			state_color[g->state], state_name[g->state],
 			fill, plot ? mid : "", columns(g));
 	}
 
@@ -373,6 +383,77 @@ static void show_stats(void)
 
 	now = time(NULL);
 	PRINT("Uptime: %s", uptime(now - start));
+}
+
+/* Prints "key": "str", or null for an empty string */
+static void json_str(int indent, const char *key, const char *str)
+{
+	printf("%*s\"%s\": ", indent, "", key);
+	if (!str || !str[0]) {
+		printf("null,\n");
+		return;
+	}
+
+	putchar('"');
+	for (; *str; str++) {
+		if (*str == '"' || *str == '\\')
+			putchar('\\');
+		if ((unsigned char)*str < ' ')
+			printf("\\u%04x", *str);
+		else
+			putchar(*str);
+	}
+	printf("\",\n");
+}
+
+static void show_json(void)
+{
+	size_t packets = 0, lost = 0;
+	uint64_t total = 0;
+	struct gr *g;
+
+	printf("{\n"
+	       "  \"version\": \"%s\",\n"
+	       "  \"mode\": \"%s\",\n"
+	       "  \"duration\": %ld,\n", PACKAGE_VERSION, join ? "receiver" : "sender",
+	       (long)(time(NULL) - start));
+	json_str(2, "interface", iface);
+	printf("  \"groups\": [\n");
+
+	TAILQ_FOREACH(g, &groups, entry) {
+		printf("    {\n");
+		json_str(6, "source", g->source);
+		json_str(6, "group", g->group);
+		if (join)
+			json_str(6, "sender", g->sender);
+		printf("      \"port\": %d,\n"
+		       "      \"state\": \"%s\",\n"
+		       "      \"packets\": %zu,\n"
+		       "      \"bytes\": %llu,\n", ntohs(inet_addr_get_port(&g->grp)),
+		       state_name[g->state], g->count, (unsigned long long)g->bytes);
+		if (join)
+			printf("      \"lost\": %zu,\n"
+			       "      \"loss\": %.2f,\n"
+			       "      \"gaps\": %zu,\n"
+			       "      \"delayed\": %zu,\n"
+			       "      \"reordered\": %zu,\n"
+			       "      \"duplicates\": %zu,\n"
+			       "      \"invalid\": %zu\n", g->lost, loss(g), g->gaps, g->delayed,
+			       g->order, g->dupes, g->invalid);
+		else
+			printf("      \"errors\": %zu\n", g->gaps);
+		printf("    }%s\n", TAILQ_NEXT(g, entry) ? "," : "");
+
+		packets += g->count;
+		total   += g->bytes;
+		lost    += g->lost;
+	}
+
+	printf("  ],\n"
+	       "  \"total\": { \"packets\": %zu, \"bytes\": %llu", packets, (unsigned long long)total);
+	if (join)
+		printf(", \"lost\": %zu", lost);
+	printf(" }\n}\n");
 }
 
 /* Returns first unused row */
@@ -707,7 +788,7 @@ static int usage(int code)
 	if (!iface[0])
 		ifdefault(iface, sizeof(iface));
 
-	printf("Usage: %s [-dhjoqsv] [-b BYTES] [-c COUNT] [-f MSEC ][-i IFACE] [-l LEVEL]\n"
+	printf("Usage: %s [-dhjJoqsv] [-b BYTES] [-c COUNT] [-f MSEC ][-i IFACE] [-l LEVEL]\n"
 	       "              [-p PORT] [-t TTL] [-w SEC] [-W SEC]\n"
 	       "              [[SOURCE,]GROUP0[:PORT] .. [SOURCE,]GROUPN[:PORT] |\n"
 	       "               [SOURCE,]GROUP[:PORT]+NUM]\n"
@@ -721,6 +802,7 @@ static int usage(int code)
 	       "  -h          This help text\n"
 	       "  -i IFACE    Interface to use for sending/receiving multicast, default: %s\n"
 	       "  -j          Join groups, default unless acting as sender\n"
+	       "  -J          Quiet, with statistics in JSON format on stdout at exit\n"
 	       "  -l LEVEL    Set log level; none, notice*, debug\n"
 	       "  -o          Old (plain/ordinary) output, no fancy progress bars\n"
 	       "  -p PORT     UDP port number to send/listen to, also possible to define\n"
@@ -767,7 +849,7 @@ int main(int argc, char *argv[])
 	size_t ilen, len;
 
 	ident = progname(argv[0]);
-	while ((c = getopt(argc, argv, "b:c:df:hi:jl:op:qst:vw:W:")) != EOF) {
+	while ((c = getopt(argc, argv, "b:c:df:hi:jJl:op:qst:vw:W:")) != EOF) {
 		switch (c) {
 		case 'b':
 			bytes = (size_t)atoi(optarg);
@@ -826,6 +908,9 @@ int main(int argc, char *argv[])
 			}
 			break;
 
+		case 'J':
+			json = 1;
+			/* fallthrough */
 		case 'q':
 			quiet = 1;
 			log_prio(LOG_ERR);
@@ -1097,7 +1182,9 @@ int main(int argc, char *argv[])
 
 	if (!rc) {
 		DEBUG("Leaving main loop");
-		if (!quiet)
+		if (json)
+			show_json();
+		else if (!quiet)
 			show_stats();
 	}
 

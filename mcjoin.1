@@ -22,7 +22,7 @@
 .Nd tiny multicast testing tool
 .Sh SYNOPSIS
 .Nm
-.Op Fl dhjoqsv
+.Op Fl dhjJoqsv
 .Op Fl b Ar BYTES
 .Op Fl c Ar COUNT
 .Op Fl f Ar MSEC
@@ -111,6 +111,15 @@ Print a summary of the options and exit
 Interface to use for sending/receiving multicast, default: eth0
 .It Fl j
 Join groups, default unless acting as sender
+.It Fl J
+Like
+.Fl q ,
+but print the statistics in JSON format on stdout at exit.  The
+receiver reports, per group: state, sender, packets, bytes, lost
+packets, loss in percent, and the number of gaps, delayed, reordered,
+duplicate and invalid packets.  See
+.Sx DISPLAY
+for what they mean
 .It Fl l Ar LEVEL
 Control
 .Nm

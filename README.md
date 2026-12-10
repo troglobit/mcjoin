@@ -60,7 +60,7 @@ an IPv4 ASM join (*,G) of group `225.1.2.3`, UDP port `1234`.  to act as
 a sender of the same group and port, add `-s` to the command line.
 
     $ mcjoin -h
-    Usage: mcjoin [-dhjoqsv] [-b BYTES] [-c COUNT] [-f MSEC ][-i IFACE] [-l LEVEL]
+    Usage: mcjoin [-dhjJoqsv] [-b BYTES] [-c COUNT] [-f MSEC ][-i IFACE] [-l LEVEL]
                   [-p PORT] [-t TTL] [-w SEC] [-W SEC]
                   [[SOURCE,]GROUP0 .. [SOURCE,]GROUPN | [SOURCE,]GROUP+NUM]
     
@@ -74,6 +74,7 @@ a sender of the same group and port, add `-s` to the command line.
       -h          This help text
       -i IFACE    Interface to use for sending/receiving multicast, default: eth0
       -j          Join groups, default unless acting as sender
+      -J          Quiet, with statistics in JSON format on stdout at exit
       -l LEVEL    Set log level; none, notice*, debug
       -o          Old (plain/ordinary) output, no fancy progress bars
       -p PORT     UDP port number to listen to, default: 1234
