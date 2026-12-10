@@ -180,13 +180,14 @@ static char *bytef(uint64_t num)
 static char *ratef(size_t bps)
 {
 	static char buf[32];
-	size_t kbps;
+	const char *unit = "kMG";
+	double rate = bps * 8 / 1000.0;
 
-	bps *= 8;
-	kbps = bps / 1000;
-	bps  = bps % 1000;
-
-	snprintf(buf, sizeof(buf), "%zu.%zuk", kbps, bps / 100);
+	while (rate >= 1000.0 && unit[1]) {
+		rate /= 1000.0;
+		unit++;
+	}
+	snprintf(buf, sizeof(buf), "%.1f%c", rate, *unit);
 
 	return buf;
 }
@@ -597,11 +598,7 @@ static void rate_cb(int id, void *arg)
 	(void)arg;
 
 	TAILQ_FOREACH(g, &groups, entry) {
-		size_t rate;
-
-		rate = g->bytes - g->obytes;
-		if (rate)
-			g->rate = rate / freq;
+		g->rate = (g->bytes - g->obytes) / freq;
 		g->obytes = g->bytes;
 	}
 }
