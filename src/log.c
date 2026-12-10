@@ -74,6 +74,10 @@ static int log_width  = 0;
 static int log_offset = 0;
 static int log_opts   = LOG_NDELAY | LOG_PID;
 
+#define LOG_ERRS 8
+static char log_errs[LOG_ERRS][256];
+static int  log_errnum;
+
 int log_init(int fg, char *ident)
 {
 	if (fg) {
@@ -133,6 +137,22 @@ int log_exit(void)
 	closelog();
 
 	return 0;
+}
+
+/*
+ * When disabled, log to stdout/stderr instead of the log pane.  Errors
+ * shown in the pane are lost with it, so replay them.
+ */
+void log_tui(int enable)
+{
+	int i;
+
+	if (log_ui && !enable) {
+		for (i = MAX(log_errnum - LOG_ERRS, 0); i < log_errnum; i++)
+			fprintf(stderr, "%s\n", log_errs[i % LOG_ERRS]);
+	}
+
+	log_ui = enable && log_buf;
 }
 
 int log_prio(int pri)
@@ -247,6 +267,8 @@ int logit(int prio, char *fmt, ...)
 				;
 
 			snprintf(log_buf[LOG_POS], log_width, "%24.24s  %s", snow, ptr);
+			if (prio <= LOG_ERR)
+				strlcpy(log_errs[log_errnum++ % LOG_ERRS], log_buf[LOG_POS], sizeof(log_errs[0]));
 			scr_dirty = 1;
 		} else {
 			FILE *fp = stdout;

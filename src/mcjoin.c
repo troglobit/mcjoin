@@ -72,6 +72,7 @@ char iface[IFNAMSIZ];
 #define REFRESH_PERIOD 100000	/* max 10 fps */
 
 static char hostinfo[160];
+static int tui;
 
 
 static char spin(struct gr *g)
@@ -327,9 +328,6 @@ static void show_stats(void)
 			len = (int)strlen(buf);
 	}
 
-	/* Reset log in case of user scrolling to show stats */
-	log_scroll(0);
-
 	TAILQ_FOREACH(g, &groups, entry) {
 		char buf[35];
 
@@ -439,6 +437,34 @@ static void refresh_cb(int id, void *arg)
 
 	if (scr_dirty)
 		paint();
+}
+
+static void clock_cb(int id, void *arg);
+
+static void tui_exit(void)
+{
+	if (!tui)
+		return;
+	tui = 0;
+
+	stdscreen();
+	showcursor();
+	scr_flush();
+	ttcooked();
+	log_tui(0);
+}
+
+static void tui_init(void)
+{
+	tui = 1;
+	atexit(tui_exit);
+
+	ttraw();
+	altscreen();
+	cls();
+	hidecursor();
+	clock_cb(0, NULL);
+	paint();
 }
 
 static void exit_loop(int signo, void *arg)
@@ -976,31 +1002,19 @@ int main(int argc, char *argv[])
 
 	start = time(NULL);
 
-	if (foreground && pres > 1) {
-		ttraw();
-		cls();
-		hidecursor();
-		clock_cb(0, NULL);
-		paint();
-	}
+	if (foreground && pres > 1)
+		tui_init();
 
 	rc = pev_run();
+	tui_exit();
+
 	if (!rc) {
 		DEBUG("Leaving main loop");
 		show_stats();
 	}
 
-	if (foreground) {
-		if (pres > 1) {
-			help = 0;
-			paint();
-			gotoxy(0, EXIT_ROW);
-			showcursor();
-			scr_flush();
-			ttcooked();
-		} else
-			puts("");
-	}
+	if (foreground && pres == 1)
+		puts("");
 
 	return rc;
 }

@@ -26,8 +26,10 @@
 
 /* Esc[2J                     - Clear screen */
 #define cls()                 scr_puts("\e[2J")
-/* Esc[Line;ColumnH           - Moves the cursor to the specified position (coordinates) */
-#define gotoxy(x,y)           scr_printf("\e[%d;%dH", (int)(y), (int)(x))
+/* Esc[?1049h                 - Switch to alternate screen */
+#define altscreen()           scr_puts("\e[?1049h")
+/* Esc[?1049l                 - Switch back to normal screen */
+#define stdscreen()           scr_puts("\e[?1049l")
 /* Esc[?25l (lower case L)    - Hide Cursor */
 #define hidecursor()          scr_puts("\e[?25l")
 /* Esc[?25h (lower case H)    - Show Cursor */

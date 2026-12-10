@@ -41,7 +41,6 @@
 #define GROUP_ROW       4
 #define LOGHEADING_ROW  (group_num + GROUP_ROW + 1)
 #define LOG_ROW         (LOGHEADING_ROW + 1)
-#define EXIT_ROW        (LOG_ROW + LOG_MAX)
 
 /* From The Practice of Programming, by Kernighan and Pike */
 #ifndef NELEMS
