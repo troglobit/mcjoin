@@ -37,6 +37,8 @@
 #define SEQ_KEY         "count: "
 #define FREQ_KEY        "freq: "
 
+#define EXIT_SHORT      2	/* -W expired before -c packets */
+
 #define STATUS_HISTORY  1024
 #define STATUS_POS      (STATUS_HISTORY - 2)
 

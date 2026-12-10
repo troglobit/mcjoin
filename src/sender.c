@@ -135,6 +135,7 @@ static void send_cb(int id, void *arg)
 {
 	static int sd4 = -1;
 	static int sd6 = -1;
+	static size_t sent;
 	struct gr *g;
 
 	(void)id;
@@ -164,10 +165,8 @@ static void send_cb(int id, void *arg)
 		send_mcast(sd, g);
 	}
 
-	if (count > 0) {
-		if (!--count)
-			pev_exit(0);
-	}
+	if (count > 0 && ++sent == count)
+		pev_exit(0);
 }
 
 int sender_init(void)

@@ -83,7 +83,8 @@ a sender of the same group and port, add `-s` to the command line.
       -t TTL      TTL to use when sending multicast packets, default 1
       -v          Display program version
       -w SEC      Initial wait before opening sockets
-      -W SEC      Timeout, in seconds, before mcjoin exits
+      -W SEC      Timeout, in seconds, before mcjoin exits.  With -c the exit
+                  status is 2 if COUNT packets have not been seen by then
 
     Bug report address : https://github.com/troglobit/mcjoin/issues
     Project homepage   : https://github.com/troglobit/mcjoin/

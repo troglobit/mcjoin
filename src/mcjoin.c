@@ -606,7 +606,7 @@ static void deadline_cb(int id, void *arg)
 	(void)arg;
 
 	DEBUG("\nDeadline reached, exiting.");
-	pev_exit(0);
+	pev_exit(count ? EXIT_SHORT : 0);
 }
 
 #define PG_UP 1
@@ -812,7 +812,8 @@ static int usage(int code)
 	       "  -t TTL      TTL to use when sending multicast packets, default: 1\n"
 	       "  -v          Display program version\n"
 	       "  -w SEC      Initial wait before opening sockets\n"
-	       "  -W SEC      Timeout, in seconds, before %s exits\n"
+	       "  -W SEC      Timeout, in seconds, before %s exits.  With -c the exit\n"
+	       "              status is 2 if COUNT packets have not been seen by then\n"
 	       "\n"
 	       "Note: IPv6 addresses can be within actual [1:2:3:::1] or have to contain\n"
 	       "      more than one ':' to be differentiated from a custom port number.\n"
@@ -1180,7 +1181,7 @@ int main(int argc, char *argv[])
 	rc = pev_run();
 	tui_exit();
 
-	if (!rc) {
+	if (rc == 0 || rc == EXIT_SHORT) {
 		DEBUG("Leaving main loop");
 		if (json)
 			show_json();

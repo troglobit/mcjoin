@@ -156,6 +156,21 @@ seconds, or after
 .Ar COUNT
 packets have been received
 .El
+.Sh EXIT STATUS
+.Bl -tag -width 1 -compact -offset indent
+.It 0
+Success
+.It 1
+Error, e.g., joining a group or sending failed
+.It 2
+Both
+.Fl c
+and
+.Fl W
+were given and the timeout came before
+.Ar COUNT
+packets were received, or sent, in every group
+.El
 .Sh USAGE
 To verify multicast connectivity, the simplest way is to run
 .Nm
