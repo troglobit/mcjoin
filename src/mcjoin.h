@@ -64,6 +64,7 @@ struct gr {
 	size_t       invalid;
 	const char  *source;
 	const char  *group;
+	char        *name;	/* "source,group" */
 	inet_addr_t  src;
 	inet_addr_t  grp;	/* to */
 	size_t       seqnos[STATUS_HISTORY]; /* for dup detection */

@@ -119,9 +119,8 @@ static int sgwidth(void)
 	int wmax = 0;
 
 	TAILQ_FOREACH(g, &groups, entry) {
-		int w;
+		int w = strlen(g->name);
 
-		w = snprintf(NULL, 0, "%s,%s", g->source ? g->source : "*", g->group);
 		if (w > wmax)
 			wmax = w;
 	}
@@ -151,13 +150,7 @@ void plotter_show(int signo)
 	spos = STATUS_HISTORY - swidth;
 
 	TAILQ_FOREACH(g, &groups, entry) {
-		char sgbuf[35];
-		char act = 0;
-
-		act = spin(g);
-
-		snprintf(sgbuf, sizeof(sgbuf), "%s,%s", g->source ? g->source : "*", g->group);
-		scr_row(GROUP_ROW + i++, NULL, "%-*s%c [%s] %8zu", sgmax, sgbuf, act,
+		scr_row(GROUP_ROW + i++, NULL, "%-*s%c [%s] %8zu", sgmax, g->name, spin(g),
 			&g->status[spos], g->count);
 	}
 }
@@ -223,13 +216,7 @@ void plotbps_show(int signo)
 	spos = STATUS_HISTORY - swidth;
 
 	TAILQ_FOREACH(g, &groups, entry) {
-		char sgbuf[35];
-		char act = 0;
-
-		act = spin(g);
-
-		snprintf(sgbuf, sizeof(sgbuf), "%s,%s", g->source ? g->source : "*", g->group);
-		scr_row(GROUP_ROW + i++, NULL, "%-*s%c [%s] %6s %7s %8zu", sgmax, sgbuf, act,
+		scr_row(GROUP_ROW + i++, NULL, "%-*s%c [%s] %6s %7s %8zu", sgmax, g->name, spin(g),
 			&g->status[spos], ratef(g->rate), bytef(g->bytes), g->count);
 	}
 }
@@ -252,10 +239,7 @@ void stats_show(int signo)
 		"Inv", "Del", "Gaps", "Ordr", "Dups", "Bytes", "Packets");
 
 	TAILQ_FOREACH(g, &groups, entry) {
-		char sgbuf[35];
-
-		snprintf(sgbuf, sizeof(sgbuf), "%s,%s", g->source ? g->source : "*", g->group);
-		scr_row(GROUP_ROW + i++, NULL, "%-*s%*s%4zu %4zu %4zu %4zu %4zu %7s %8zu", sgmax, sgbuf,
+		scr_row(GROUP_ROW + i++, NULL, "%-*s%*s%4zu %4zu %4zu %4zu %4zu %7s %8zu", sgmax, g->name,
 			w, "", g->invalid, g->delayed, g->gaps, g->order, g->dupes,
 			bytef(g->bytes), g->count);
 	}
@@ -317,23 +301,12 @@ static void show_stats(void)
 {
 	struct gr *g;
 	size_t total_count = 0;
-	int len = 0;
+	int len = sgwidth();
 	time_t now;
 
 	TAILQ_FOREACH(g, &groups, entry) {
-		char buf[35];
-
-		snprintf(buf, sizeof(buf), "%s,%s", g->source ? g->source : "*", g->group);
-		if ((int)strlen(buf) > len)
-			len = (int)strlen(buf);
-	}
-
-	TAILQ_FOREACH(g, &groups, entry) {
-		char buf[35];
-
-		snprintf(buf, sizeof(buf), "%s,%s", g->source ? g->source : "*", g->group);
 		PRINT("%-*s: invalid %-5zu delay %-5zu gaps %-5zu reorder %-5zu dupes %-5zu bytes %-13zu packets %-8zu",
-		      len, buf, g->invalid, g->delayed, g->gaps, g->order, g->dupes, g->bytes, g->count);
+		      len, g->name, g->invalid, g->delayed, g->gaps, g->order, g->dupes, g->bytes, g->count);
 		total_count += g->count;
 	}
 	PRINT("\nTotal: %zu packets", total_count);
@@ -692,7 +665,7 @@ int main(int argc, char *argv[])
 	int deadline = 0;
 	int wait = 0;
 	int i, c, rc;
-	size_t ilen;
+	size_t ilen, len;
 
 	ident = progname(argv[0]);
 	while ((c = getopt(argc, argv, "b:c:df:hi:jl:op:st:vw:W:")) != EOF) {
@@ -963,6 +936,12 @@ int main(int argc, char *argv[])
 		if (g->source)
 			g->src.ss_len = inet_addrlen(&g->src);
 #endif
+
+		len = strlen(g->source ?: "*") + strlen(g->group) + 2;
+		g->name = malloc(len);
+		if (!g->name)
+			FATAL("failed allocating group: %s", strerror(errno));
+		snprintf(g->name, len, "%s,%s", g->source ?: "*", g->group);
 
 		memset(g->status, ' ', STATUS_HISTORY - 1);
 		g->spin  = g->group[strlen(g->group) - 1];
