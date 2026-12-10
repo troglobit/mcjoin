@@ -32,9 +32,8 @@ static int alloc_socket(inet_addr_t group)
 	int sd, val, proto;
 	int port;
 
-	ina.ss_family = group.ss_family;
+	ina = group;
 	port = inet_addr_get_port(&group);
-	inet_addr_set_port(&ina, port);
 
 #ifdef AF_INET6
 	if (group.ss_family == AF_INET6)
