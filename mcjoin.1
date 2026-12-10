@@ -102,7 +102,9 @@ Run as a daemon in the background, detached from the current terminal.
 All output, except progress is sent to
 .Xr syslog 3
 .It Fl f Ar MSEC
-Frequency, poll/send every MSEC milliseconds, default: 100
+As sender, send a packet to each group every MSEC milliseconds, default:
+100.  As receiver, the length of a plotter cell.  The default is 100, or
+the interval of the slowest sender heard when that is longer.
 .It Fl h
 Print a summary of the options and exit
 .It Fl i Ar IFNAME
@@ -204,9 +206,9 @@ Sender only, the last packet could not be sent
 .Pp
 The
 .Sy Plotter
-has one cell per interval, see
-.Fl f ,
-with the newest to the right:
+has one cell per interval, with the newest to the right.  The heading
+shows the length of a cell, see
+.Fl f :
 .Pp
 .Bl -tag -width stall -compact -offset indent
 .It Cm \&.

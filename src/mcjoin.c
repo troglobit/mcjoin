@@ -73,8 +73,19 @@ char iface[IFNAMSIZ];
 #define REFRESH_PERIOD 100000	/* max 10 fps */
 
 static char hostinfo[160];
+static int period_fixed;	/* -f given, don't follow the sender */
+static int interval = 100;	/* msec per plotter cell */
 static int tui;
 
+
+int64_t msec(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+
+	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
 
 void progress_show(int signo)
 {
@@ -248,6 +259,7 @@ static const char *legend(void)
 static void groups_show(void)
 {
 	static char mid[STATUS_HISTORY + 4];
+	char heading[32];
 	int sgmax = sgwidth() + 2;
 	int row = GROUP_ROW;
 	struct gr *g;
@@ -261,8 +273,9 @@ static void groups_show(void)
 	if (!has_plotter() || plot < 0)
 		plot = 0;
 
-	scr_row(HEADING_ROW, "\e[7m", "%-*s%-5s%-*s%s", sgmax, "Source,Group", "State",
-		fill, plot ? "  Plotter" : "", columns(NULL));
+	snprintf(heading, sizeof(heading), "  Plotter, %d ms/cell", interval);
+	scr_row(HEADING_ROW, "\e[7m", "%-*s%-5s%-*.*s%s", sgmax, "Source,Group", "State",
+		fill, fill, plot ? heading : "", columns(NULL));
 
 	TAILQ_FOREACH(g, &groups, entry) {
 		if (row > height)
@@ -572,7 +585,11 @@ static void key_cb(int sd, void *arg)
 
 static void scroll_cb(int id, void *arg)
 {
+	int slowest = join ? receiver_poll() : 0;
+	static int64_t next;
+	int64_t now = msec();
 	struct gr *g;
+	int cell;
 
 	(void)id;
 	(void)arg;
@@ -582,8 +599,20 @@ static void scroll_cb(int id, void *arg)
 	else
 		scr_dirty = 1;
 
-	if (join)
-		receiver_poll();
+	/* A cell shorter than the sender's interval shows gaps between packets */
+	cell = period / 1000;
+	if (!period_fixed && slowest > cell)
+		cell = slowest;
+
+	/* A packet arrived within the last period, aim for mid-cell */
+	if (cell != interval) {
+		interval = cell;
+		next = now + cell / 2;
+	}
+
+	if (now + period / 2000 < next)
+		return;
+	next += interval;
 
 	/* age all groups */
 	TAILQ_FOREACH(g, &groups, entry) {
@@ -638,7 +667,9 @@ static int usage(int code)
 	       "  -b BYTES    Payload in bytes over IP/UDP header (42 bytes), default: 100\n"
 	       "  -c COUNT    Stop sending/receiving after COUNT number of packets (per group)\n"
 	       "  -d          Run as daemon in background, output except progress to syslog\n"
-	       "  -f MSEC     Frequency, poll/send every MSEC milliseconds, default: %d\n"
+	       "  -f MSEC     Send every MSEC milliseconds, default: %d.  As receiver,\n"
+	       "              length of a plotter cell, default: the sender's interval\n"
+	       "              when longer than %d\n"
 	       "  -h          This help text\n"
 	       "  -i IFACE    Interface to use for sending/receiving multicast, default: %s\n"
 	       "  -j          Join groups, default unless acting as sender\n"
@@ -655,7 +686,7 @@ static int usage(int code)
 	       "Note: IPv6 addresses can be within actual [1:2:3:::1] or have to contain\n"
 	       "      more than one ':' to be differentiated from a custom port number.\n"
 	       "\n"
-	       "Bug report address : %-40s\n", ident, period / 1000, iface,
+	       "Bug report address : %-40s\n", ident, period / 1000, period / 1000, iface,
 	       DEFAULT_PORT, ident, PACKAGE_BUGREPORT);
 #ifdef PACKAGE_URL
 	printf("Project homepage   : %s\n", PACKAGE_URL);
@@ -707,6 +738,7 @@ int main(int argc, char *argv[])
 
 		case 'f':
 			period = atoi(optarg) * 1000;
+			period_fixed = 1;
 			break;
 
 		case 'h':

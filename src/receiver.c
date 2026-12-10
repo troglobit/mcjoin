@@ -23,7 +23,6 @@
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
-#include <time.h>
 
 #include "mcjoin.h"
 
@@ -202,15 +201,6 @@ struct in6_addr *find_dstaddr6(struct msghdr *msgh)
 	return NULL;
 }
 
-static int64_t msec(void)
-{
-	struct timespec ts;
-
-	clock_gettime(CLOCK_MONOTONIC, &ts);
-
-	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-}
-
 static void stream_up(struct gr *g, inet_addr_t *src)
 {
 	char sender[INET_ADDRSTR_LEN];
@@ -235,21 +225,28 @@ static void stream_up(struct gr *g, inet_addr_t *src)
 	g->last  = now;
 }
 
-/* A stream has stalled when three packets in a row are overdue */
-void receiver_poll(void)
+/*
+ * A stream has stalled when three packets in a row are overdue.
+ * Returns the longest interval, in msec, of the senders heard so far.
+ */
+int receiver_poll(void)
 {
 	int64_t now = msec();
+	int slowest = 0;
 	struct gr *g;
 
 	TAILQ_FOREACH(g, &groups, entry) {
 		int interval = g->freq ? g->freq : period / 1000;
 
+		slowest = MAX(slowest, g->freq);
 		if (g->state != GR_OK || now - g->last < MAX(3 * interval, 1000))
 			continue;
 
 		g->state = GR_STALL;
 		PRINT("(%s) stalled, nothing from %s", g->name, g->sender);
 	}
+
+	return slowest;
 }
 
 /* Several packets may share a plotter cell, show the worst, see mcjoin(1) */

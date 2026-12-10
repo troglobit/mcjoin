@@ -113,6 +113,8 @@ extern unsigned char ttl;
 
 extern size_t group_num;
 
+extern int64_t msec(void);
+
 /* strlcpy.c */
 #ifndef HAVE_STRLCPY
 size_t strlcpy(char *dst, const char *src, size_t len);
@@ -123,7 +125,7 @@ extern int daemonize     (void);
 
 /* receiver.c */
 extern int receiver_init (void);
-extern void receiver_poll(void);
+extern int receiver_poll (void);
 
 /* sender.c */
 extern int sender_init   (void);
