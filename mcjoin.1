@@ -22,7 +22,7 @@
 .Nd tiny multicast testing tool
 .Sh SYNOPSIS
 .Nm
-.Op Fl dhjosv
+.Op Fl dhjoqsv
 .Op Fl b Ar BYTES
 .Op Fl c Ar COUNT
 .Op Fl f Ar MSEC
@@ -119,6 +119,9 @@ log level; none, notice, debug.  Default: notice
 Old (plain/ordinary/original) output, no fancy progress bars
 .It Fl p Ar PORT
 UDP port number to send/listen to, default: 1234
+.It Fl q
+Quiet, no progress and no statistics, only errors.  For scripts that
+only need the exit status
 .It Fl s
 Act as sender, sends packets to select groups, 1/100 msec, default: no
 .It Fl t Ar TTL

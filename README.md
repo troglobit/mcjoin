@@ -60,7 +60,7 @@ an IPv4 ASM join (*,G) of group `225.1.2.3`, UDP port `1234`.  to act as
 a sender of the same group and port, add `-s` to the command line.
 
     $ mcjoin -h
-    Usage: mcjoin [-dhjosv] [-b BYTES] [-c COUNT] [-f MSEC ][-i IFACE] [-l LEVEL]
+    Usage: mcjoin [-dhjoqsv] [-b BYTES] [-c COUNT] [-f MSEC ][-i IFACE] [-l LEVEL]
                   [-p PORT] [-t TTL] [-w SEC] [-W SEC]
                   [[SOURCE,]GROUP0 .. [SOURCE,]GROUPN | [SOURCE,]GROUP+NUM]
     
@@ -77,6 +77,7 @@ a sender of the same group and port, add `-s` to the command line.
       -l LEVEL    Set log level; none, notice*, debug
       -o          Old (plain/ordinary) output, no fancy progress bars
       -p PORT     UDP port number to listen to, default: 1234
+      -q          Quiet, no output except errors
       -s          Act as sender, sends packets to select groups
       -t TTL      TTL to use when sending multicast packets, default 1
       -v          Display program version

@@ -44,8 +44,9 @@
 
 /* Mode flags */
 int help = 0;
-int pres = 2;			/* default: new style plotter */
+int pres = 2;			/* 0: none, 1: old dots, 2-4: interactive views */
 int join = 1;
+int quiet = 0;
 int debug = 0;
 int hastty = 1;
 int duplicate = 0;		/* duplicate seqnos as sender, for testing */
@@ -706,7 +707,7 @@ static int usage(int code)
 	if (!iface[0])
 		ifdefault(iface, sizeof(iface));
 
-	printf("Usage: %s [-dhjosv] [-b BYTES] [-c COUNT] [-f MSEC ][-i IFACE] [-l LEVEL]\n"
+	printf("Usage: %s [-dhjoqsv] [-b BYTES] [-c COUNT] [-f MSEC ][-i IFACE] [-l LEVEL]\n"
 	       "              [-p PORT] [-t TTL] [-w SEC] [-W SEC]\n"
 	       "              [[SOURCE,]GROUP0[:PORT] .. [SOURCE,]GROUPN[:PORT] |\n"
 	       "               [SOURCE,]GROUP[:PORT]+NUM]\n"
@@ -724,6 +725,7 @@ static int usage(int code)
 	       "  -o          Old (plain/ordinary) output, no fancy progress bars\n"
 	       "  -p PORT     UDP port number to send/listen to, also possible to define\n"
 	       "              custom port per group (see above), default: %d\n"
+	       "  -q          Quiet, no output except errors\n"
 	       "  -s          Act as sender, sends packets to select groups, default: no\n"
 	       "  -t TTL      TTL to use when sending multicast packets, default: 1\n"
 	       "  -v          Display program version\n"
@@ -765,7 +767,7 @@ int main(int argc, char *argv[])
 	size_t ilen, len;
 
 	ident = progname(argv[0]);
-	while ((c = getopt(argc, argv, "b:c:df:hi:jl:op:st:vw:W:")) != EOF) {
+	while ((c = getopt(argc, argv, "b:c:df:hi:jl:op:qst:vw:W:")) != EOF) {
 		switch (c) {
 		case 'b':
 			bytes = (size_t)atoi(optarg);
@@ -824,6 +826,11 @@ int main(int argc, char *argv[])
 			}
 			break;
 
+		case 'q':
+			quiet = 1;
+			log_prio(LOG_ERR);
+			break;
+
 		case 's':
 			join = 0;
 			break;
@@ -858,6 +865,9 @@ int main(int argc, char *argv[])
 		TAILQ_INSERT_TAIL(&groups, g, entry);
 		group_num++;
 	}
+
+	if (quiet)
+		pres = 0;
 
 	if (!foreground) {
 		if (daemonize())
@@ -1087,7 +1097,8 @@ int main(int argc, char *argv[])
 
 	if (!rc) {
 		DEBUG("Leaving main loop");
-		show_stats();
+		if (!quiet)
+			show_stats();
 	}
 
 	if (foreground && pres == 1)
