@@ -7,5 +7,6 @@ SH_LOG_COMPILER        = sh
 TESTS                  = basic.sh
 TESTS                 += ssm.sh
 TESTS                 += exclude.sh
+TESTS                 += version.sh
 TESTS                 += timeout.sh
 TESTS                 += loss.sh

@@ -27,6 +27,7 @@
 .Op Fl c Ar COUNT
 .Op Fl f Ar MSEC
 .Op Fl i Ar IFNAME
+.Op Fl I Ar VER
 .Op Fl l Ar LEVEL
 .Op Fl p Ar PORT
 .Op Fl t Ar TTL
@@ -110,6 +111,18 @@ the interval of the slowest sender heard when that is longer.
 Print a summary of the options and exit
 .It Fl i Ar IFNAME
 Interface to use for sending/receiving multicast, default: eth0
+.It Fl I Ar VER
+Force IGMP version
+.Ar VER ,
+1, 2 or 3, on the interface while
+.Nm
+runs.
+For IPv6 groups 1 and 2 give MLDv1, and 3 gives MLDv2.
+The setting applies to every program that uses the interface.
+The previous setting is put back at exit, unless
+.Nm
+is killed.
+Linux only, requires root
 .It Fl j
 Join groups, default unless acting as sender
 .It Fl J

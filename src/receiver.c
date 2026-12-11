@@ -20,6 +20,7 @@
 
 #include <errno.h>
 #include <poll.h>
+#include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -451,9 +452,77 @@ static void receive_cb(int sd, void *arg)
 		pev_exit(0);
 }
 
+static const char *force_path[] = {
+	"/proc/sys/net/ipv4/conf/%s/force_igmp_version",
+	"/proc/sys/net/ipv6/conf/%s/force_mld_version",
+};
+static int force_old[] = { -1, -1 };
+
+static int force_set(int proto, int val, int *old)
+{
+	char path[128];
+	FILE *fp;
+
+	snprintf(path, sizeof(path), force_path[proto], iface);
+	fp = fopen(path, "r+");
+	if (!fp)
+		return -1;
+
+	if (old && fscanf(fp, "%d", old) != 1) {
+		fclose(fp);
+		errno = EIO;
+		return -1;
+	}
+	rewind(fp);
+	fprintf(fp, "%d\n", val);
+
+	return fclose(fp);
+}
+
+/* Leave the groups first, for the leave to use the forced version */
+static void force_restore(void)
+{
+	struct gr *g;
+	int proto;
+
+	TAILQ_FOREACH(g, &groups, entry) {
+		if (g->sd > 0)
+			close(g->sd);
+	}
+
+	for (proto = 0; proto < 2; proto++) {
+		if (force_old[proto] != -1)
+			force_set(proto, force_old[proto], NULL);
+	}
+}
+
+static int force_version(int proto, int val)
+{
+	const char *name = proto ? "MLD" : "IGMP";
+	int old;
+
+	if (force_set(proto, val, &old)) {
+		ERROR("Failed forcing %sv%d on %s, -I requires root and Linux: %s",
+		      name, val, iface, strerror(errno));
+		return 1;
+	}
+	force_old[proto] = old;
+	PRINT("Forcing %sv%d on %s", name, val, iface);
+
+	return 0;
+}
+
 int receiver_init(void)
 {
 	struct gr *g;
+
+	if (igmp_version) {
+		atexit(force_restore);
+		if (need4 && force_version(0, igmp_version))
+			return 1;
+		if (need6 && force_version(1, igmp_version == 3 ? 2 : 1))
+			return 1;
+	}
 
 	TAILQ_FOREACH(g, &groups, entry) {
 		if (join_group(g))

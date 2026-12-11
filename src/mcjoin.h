@@ -118,6 +118,7 @@ extern int group_rows(void);
 
 extern inet_addr_t *exclude;
 extern size_t exclude_num;
+extern int igmp_version;
 
 extern int64_t msec(void);
 

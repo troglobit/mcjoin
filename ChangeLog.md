@@ -36,6 +36,8 @@ stop flickering.  See the DISPLAY section in the man page for details.
   the views are repeated on stderr at exit
 - Fix #20: add `-q` for quiet operation, `-J` for statistics in JSON
   format at exit, and exit status 2, see note above
+- Add `-I VER` to force the IGMP, and MLD, version of the interface
+  while mcjoin runs.  Linux only, requires root
 - Fix #31: add `-x SOURCE` to exclude sources from a (*,G) join, i.e.,
   EXCLUDE mode in IGMPv3 and MLDv2
 - Fix #39: scroll the groups with Tab and PgUp/PgDn when they do not

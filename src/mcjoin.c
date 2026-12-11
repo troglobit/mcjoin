@@ -72,6 +72,7 @@ size_t group_num = 0;
 
 inet_addr_t *exclude;		/* sources to block in (*,G) joins, see issue #31 */
 size_t exclude_num;
+int igmp_version;
 
 char iface[IFNAMSIZ];
 
@@ -791,8 +792,8 @@ static int usage(int code)
 	if (!iface[0])
 		ifdefault(iface, sizeof(iface));
 
-	printf("Usage: %s [-dhjJoqsv] [-b BYTES] [-c COUNT] [-f MSEC ][-i IFACE] [-l LEVEL]\n"
-	       "              [-p PORT] [-t TTL] [-w SEC] [-W SEC] [-x SOURCE]\n"
+	printf("Usage: %s [-dhjJoqsv] [-b BYTES] [-c COUNT] [-f MSEC] [-i IFACE] [-I VER]\n"
+	       "              [-l LEVEL] [-p PORT] [-t TTL] [-w SEC] [-W SEC] [-x SOURCE]\n"
 	       "              [[SOURCE,]GROUP0[:PORT] .. [SOURCE,]GROUPN[:PORT] |\n"
 	       "               [SOURCE,]GROUP[:PORT]+NUM]\n"
 	       "Options:\n"
@@ -804,6 +805,9 @@ static int usage(int code)
 	       "              when longer than %d\n"
 	       "  -h          This help text\n"
 	       "  -i IFACE    Interface to use for sending/receiving multicast, default: %s\n"
+	       "  -I VER      Force IGMP version VER, 1-3, on IFACE while running.  For\n"
+	       "              IPv6 groups, MLDv1 with 1 and 2, and MLDv2 with 3.  Linux\n"
+	       "              only, requires root\n"
 	       "  -j          Join groups, default unless acting as sender\n"
 	       "  -J          Quiet, with statistics in JSON format on stdout at exit\n"
 	       "  -l LEVEL    Set log level; none, notice*, debug\n"
@@ -889,7 +893,7 @@ int main(int argc, char *argv[])
 	size_t ilen, len;
 
 	ident = progname(argv[0]);
-	while ((c = getopt(argc, argv, "b:c:df:hi:jJl:op:qst:vw:W:x:")) != EOF) {
+	while ((c = getopt(argc, argv, "b:c:df:hi:I:jJl:op:qst:vw:W:x:")) != EOF) {
 		switch (c) {
 		case 'b':
 			bytes = (size_t)atoi(optarg);
@@ -923,6 +927,14 @@ int main(int argc, char *argv[])
 			}
 			strlcpy(iface, optarg, sizeof(iface));
 			DEBUG("IFACE: %s", iface);
+			break;
+
+		case 'I':
+			igmp_version = atoi(optarg);
+			if (igmp_version < 1 || igmp_version > 3) {
+				ERROR("Invalid IGMP version %s, must be 1, 2 or 3", optarg);
+				return 1;
+			}
 			break;
 
 		case 'j':
@@ -996,6 +1008,11 @@ int main(int argc, char *argv[])
 		g->group = DEFAULT_GROUP;
 		TAILQ_INSERT_TAIL(&groups, g, entry);
 		group_num++;
+	}
+
+	if (igmp_version && !join) {
+		ERROR("-I only applies when receiving");
+		return 1;
 	}
 
 	if (quiet)

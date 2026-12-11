@@ -63,8 +63,8 @@ an IPv4 ASM join (*,G) of group `225.1.2.3`, UDP port `1234`.  to act as
 a sender of the same group and port, add `-s` to the command line.
 
     $ mcjoin -h
-    Usage: mcjoin [-dhjJoqsv] [-b BYTES] [-c COUNT] [-f MSEC ][-i IFACE] [-l LEVEL]
-                  [-p PORT] [-t TTL] [-w SEC] [-W SEC] [-x SOURCE]
+    Usage: mcjoin [-dhjJoqsv] [-b BYTES] [-c COUNT] [-f MSEC] [-i IFACE] [-I VER]
+                  [-l LEVEL] [-p PORT] [-t TTL] [-w SEC] [-W SEC] [-x SOURCE]
                   [[SOURCE,]GROUP0 .. [SOURCE,]GROUPN | [SOURCE,]GROUP+NUM]
     
     Options:
@@ -76,6 +76,9 @@ a sender of the same group and port, add `-s` to the command line.
                   when longer than 100
       -h          This help text
       -i IFACE    Interface to use for sending/receiving multicast, default: eth0
+      -I VER      Force IGMP version VER, 1-3, on IFACE while running.  For
+                  IPv6 groups, MLDv1 with 1 and 2, and MLDv2 with 3.  Linux
+                  only, requires root
       -j          Join groups, default unless acting as sender
       -J          Quiet, with statistics in JSON format on stdout at exit
       -l LEVEL    Set log level; none, notice*, debug
@@ -139,10 +142,14 @@ the state, the sender's address, and the number of packets, bytes, and
 lost, delayed, reordered, duplicate and invalid packets.
 
 mcjoin uses the IGMP or MLD version of the kernel.  to test with an
-older version on Linux, force it per interface:
+older version on Linux, run mcjoin as root with `-I`:
+
+    mcjoin -I 2 -i eth0 225.1.2.3
+
+this sets the following for as long as mcjoin runs, and affects all
+programs that use the interface:
 
     sysctl net.ipv4.conf.eth0.force_igmp_version=2
-    sysctl net.ipv6.conf.eth0.force_mld_version=1
 
 
 troubleshooting
