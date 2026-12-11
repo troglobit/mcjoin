@@ -10,11 +10,10 @@ MCJOIN=$(realpath "$MCJOIN")
 # Re-run the test in a network and mount namespace of its own
 if [ -z "$MCJOIN_TEST_NS" ]; then
 	export MCJOIN_TEST_NS=1
-	if unshare -rnm true 2>/dev/null; then
-		exec unshare -rnm sh "$0" "$@"
-	fi
-	if [ "$(id -u)" -eq 0 ] && unshare -nm true 2>/dev/null; then
-		exec unshare -nm sh "$0" "$@"
+	userns=-r
+	[ "$(id -u)" -eq 0 ] && userns=
+	if unshare $userns -nm true 2>/dev/null; then
+		exec unshare $userns -nm sh "$0" "$@"
 	fi
 	echo "SKIP: cannot create network namespaces"
 	exit 77
